@@ -477,7 +477,7 @@ function pingNeed(request: HitlRequest): string | undefined {
  * so a form that named its own mention would let the agent decide who this line
  * wakes. (An agent can still mention people in its own prose — `<@U…>` survives
  * `sanitizeSlackText` by design — but then it is the agent's words saying so,
- * not the gatekeeper's.)
+ * not the gate's.)
  *
  * The column is never null, so "nobody to name" arrives as one of its sentinels
  * (`STARTED_BY_PROCESS` / `STARTED_BY_UNKNOWN`) — a feed turn, or a row written

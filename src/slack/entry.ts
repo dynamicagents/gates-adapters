@@ -14,12 +14,12 @@ import { MessageWorkflow } from "./workflows/message.js";
 import { ReactionWorkflow } from "./workflows/reaction.js";
 import { ReconcileWorkflow } from "./workflows/reconcile.js";
 
-/** What the deploying gatekeeper hands the Slack channel. */
+/** What the deploying gate hands the Slack channel. */
 export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
   /** The deployment's timing policy, read by core and by this channel alike. */
   options: GateOptions;
   /**
-   * The built-in agents the gatekeeper hosts, if any. They run on the agent
+   * The built-in agents the gate hosts, if any. They run on the agent
    * runtime, which this package never imports, so the deploying Worker builds
    * them and passes them in.
    */
@@ -63,7 +63,7 @@ async function slackRoutes(
   const { pathname } = new URL(request.url);
 
   // Slack webhook ingest: classify the event and trigger the matching durable
-  // Workflow. The gatekeeper's public origin (JWT issuer and jku anchor) is
+  // Workflow. The gate's public origin (JWT issuer and jku anchor) is
   // recorded inside, only after the Slack signature has been verified.
   if (pathname === "/slack/events") return handleSlackEvent(request, ctx);
 

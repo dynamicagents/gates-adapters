@@ -5,12 +5,12 @@
   // this config exists so `@cloudflare/vitest-plugin` has a Worker to bind and
   // `wrangler types` has a compatibility date to generate runtime types from.
   // It is outside the published tarball (`files` in `package.json`); the
-  // deploying gatekeeper brings its own.
+  // deploying gate brings its own.
   "name": "gates-plugins-test",
   "main": "test/worker.ts",
-  // The deploying gatekeeper's date, so the specs run on the runtime a channel
+  // The deploying gate's date, so the specs run on the runtime a channel
   // actually ships into.
-  "compatibility_date": "2026-11-29",
+  "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat"],
 
   // The registry core and the Slack channel read and write. A local, empty
@@ -25,7 +25,7 @@
   ],
 
   // Every Workflow the Slack gate runs, under the binding names the deploying
-  // gatekeeper declares, served by the host Worker's re-exports.
+  // gate declares, served by the host Worker's re-exports.
   "workflows": [
     {
       "name": "message-workflow",

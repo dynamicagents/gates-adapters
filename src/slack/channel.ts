@@ -91,7 +91,7 @@ async function showAnswered(form: PostedHitlForm): Promise<void> {
 /**
  * The Slack channel: what core asks of Slack, answered with the Slack code this
  * package carries. Built-ins are not part of it; `createSlackGate` adds the
- * deploying gatekeeper's.
+ * deploying gate's.
  */
 export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
   name: "slack",
@@ -165,7 +165,7 @@ export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
     }
   },
 
-  // App branding (no username or icon): a gatekeeper notice, not an agent reply.
+  // App branding (no username or icon): a gate notice, not an agent reply.
   async notify(ref, text) {
     await postReply(ref.channelId, ref.replyThreadId, text, null, null);
   },

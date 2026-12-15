@@ -139,7 +139,7 @@ describe("Slack channel: posting", () => {
     );
   });
 
-  it("posts a gatekeeper notice under the app's own name", async () => {
+  it("posts a gate notice under the app's own name", async () => {
     const calls = captureSlack();
     await slackChannel.notify(
       { channelId: "C1", replyThreadId: "1700.1" },
@@ -178,7 +178,9 @@ describe("Slack channel: human-in-the-loop prompts", () => {
       messageTs: "1700.1",
       replyThreadTs: "1700.1",
       eventId: "Ev-hitl",
-      startedBy: "U0STARTER"
+      startedBy: "U0STARTER",
+
+      contextId: "ctx-1"
     });
   }
 
@@ -318,7 +320,9 @@ describe("Slack channel: the task ledger reaches the ReactionWorkflow", () => {
       messageTs: "1700.1",
       replyThreadTs: null,
       eventId: "Ev-fresh",
-      startedBy: "U1"
+      startedBy: "U1",
+
+      contextId: "ctx-1"
     });
     await suspendForInput("tok-fresh");
     const { sendEvent } = spyOnReaction();

@@ -31,7 +31,7 @@ const ISSUER = "https://gw.example.com";
  * Slack `chat.update` bodies are recorded into `slackUpdates` when given.
  */
 function stubCancelRemote(
-  postPayload: (id: unknown) => unknown,
+  postPayload: (id: unknown) => unknown | Promise<unknown>,
   slackUpdates: URLSearchParams[] = []
 ) {
   const card = buildAgentCard({
@@ -59,7 +59,7 @@ function stubCancelRemote(
         } catch {
           /* ignore */
         }
-        return new Response(JSON.stringify(postPayload(id)), {
+        return new Response(JSON.stringify(await postPayload(id)), {
           status: 200,
           headers: { "content-type": "application/json" }
         });
@@ -104,7 +104,8 @@ async function seedTask(token: string, taskId: string | null): Promise<void> {
     messageTs: "1700.1",
     replyThreadTs: null,
     eventId: "Ev1",
-    startedBy: "U1"
+    startedBy: "U1",
+    contextId: "ctx-1"
   });
 }
 
@@ -150,6 +151,23 @@ describe("cancelTaskRow", () => {
     expect(slackUpdates).toHaveLength(1);
     expect(slackUpdates[0].get("ts")).toBe("1700.5");
     expect(slackUpdates[0].get("text")).toBe("🛑 Canceled.");
+  });
+
+  it("terminalizes the row before the agent is asked to stop", async () => {
+    // The call goes to the agent being stopped, which decides how long it takes
+    // to answer. A row still `pending` while it waits would let that agent's
+    // reply through the notification boundary, so the stop is recorded first.
+    let statusWhenAsked: string | undefined;
+    stubCancelRemote(async (id) => {
+      statusWhenAsked = (await getAgentTaskByToken("t7"))?.status;
+      return { jsonrpc: "2.0", id, result: canceledTask };
+    });
+    await seedTask("t7", "task-9");
+    const row = await getAgentTaskByToken("t7");
+
+    const res = await cancelTaskRow(row!, USER_ORIGIN);
+    expect(res).toEqual({ agentName: "remoteagent", kind: "stopped" });
+    expect(statusWhenAsked).toBe("canceled");
   });
 
   it("records intent (no cancel call) when the taskId isn't known yet", async () => {
@@ -214,7 +232,7 @@ describe("cancelTaskRow", () => {
     expect((await getAgentTaskByToken("t4"))?.status).toBe("canceled");
   });
 
-  it("records the same canceled status when the gatekeeper times the task out", async () => {
+  it("records the same canceled status when the gate times the task out", async () => {
     stubCancelRemote((id) => ({ jsonrpc: "2.0", id, result: canceledTask }));
     await seedTask("t6", "task-9");
     const row = await getAgentTaskByToken("t6");

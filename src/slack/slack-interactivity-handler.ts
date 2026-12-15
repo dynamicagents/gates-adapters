@@ -22,7 +22,10 @@ import {
   closeIfEnded,
   type HitlRequest
 } from "@dynamicagents/gates-core/hitl";
-import type { HitlSubmission } from "@dynamicagents/gates-core/dispatch";
+import type {
+  HitlSubmission,
+  TurnContext
+} from "@dynamicagents/gates-core/dispatch";
 import {
   formPages,
   formView,
@@ -47,6 +50,8 @@ import {
   slackErrorFields
 } from "./wrappers/slack.js";
 import { isRecord } from "./util/json.js";
+import { getSlackChannelName } from "./db/models/channels.js";
+import { getSlackUser } from "./db/models/users.js";
 
 const OK = () => new Response("ok", { status: 200 });
 
@@ -67,7 +72,7 @@ function alreadyResolvedText(row: HitlFormRow): string {
 }
 
 /**
- * The `block_id` of the one line the gatekeeper adds to a prompt about its
+ * The `block_id` of the one line the gate adds to a prompt about its
  * answer — on its way, or didn't arrive. Fixed, so each new line replaces the
  * last instead of stacking under it when the same prompt fails more than once.
  */
@@ -87,7 +92,7 @@ function blockField(block: unknown, key: string): unknown {
   return isRecord(block) ? block[key] : undefined;
 }
 
-/** A prompt's blocks with the gatekeeper's delivery note, if any, taken out. */
+/** A prompt's blocks with the gate's delivery note, if any, taken out. */
 function withoutDeliveryNote(blocks: readonly unknown[]): unknown[] {
   return blocks.filter(
     (b) => blockField(b, "block_id") !== DELIVERY_NOTE_BLOCK_ID
@@ -136,6 +141,26 @@ function reopenedBlocks(blocks: readonly unknown[], note: string): unknown[] {
  * clicked, with a note — or, with no blocks to put back, its author is told
  * privately, with what they typed.
  */
+/**
+ * The `<turn>` an answer is sent in: whoever answered, where the question was
+ * asked, and now. Resolved the way a message's author and channel are, falling
+ * back to the ids.
+ */
+async function answerTurnContext(
+  channelId: string,
+  answeredBy: string
+): Promise<TurnContext> {
+  const [user, channelName] = await Promise.all([
+    getSlackUser(answeredBy),
+    getSlackChannelName(channelId)
+  ]);
+  return {
+    author: { id: answeredBy, label: user?.displayName ?? answeredBy },
+    channel: channelName ?? channelId,
+    at: new Date().toISOString()
+  };
+}
+
 async function answerHitl(
   requestId: string,
   input: HitlSubmission,
@@ -277,7 +302,11 @@ async function handleBlockActions(
       if (!answers) continue;
       await answerHitl(
         control.requestId,
-        { answers, answeredBy: payload.userId },
+        {
+          answers,
+          answeredBy: payload.userId,
+          turn: await answerTurnContext(row.channelId, payload.userId)
+        },
         payload.messageBlocks
       );
       continue;
@@ -401,13 +430,17 @@ async function submitForm(
   }
   const request = row.requestJson;
   const values = payload.values ?? [];
+  // What the answers will be sent in: checked at this size, and sent in it.
+  const turn = await answerTurnContext(row.channelId, userId);
   const send = (answers: Record<string, HitlAnswer>) => {
-    ctx.waitUntil(answerHitl(row.requestId, { answers, answeredBy: userId }));
+    ctx.waitUntil(
+      answerHitl(row.requestId, { answers, answeredBy: userId, turn })
+    );
     return close();
   };
 
   if (meta.p === undefined) {
-    const errors = formErrors(request, values);
+    const errors = formErrors(request, values, turn);
     if (errors) return Response.json({ response_action: "errors", errors });
     const answers = formAnswers(request, values);
     return answers ? send(answers) : close();
@@ -421,6 +454,7 @@ async function submitForm(
   const errors = formErrors(
     request,
     values,
+    turn,
     answersFor(kept, idsAt(request, pages.slice(0, meta.p).flat()), true)
   );
   if (errors) return Response.json({ response_action: "errors", errors });

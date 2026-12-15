@@ -76,7 +76,7 @@ function spyDedupingWorkflow(binding: Parameters<typeof spyWorkflow>[0]) {
 // and still fires the message/reaction workflows (app_mention, edits, plain msgs).
 beforeEach(async () => {
   await env.DB.prepare(
-    "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds) VALUES ('wf-c1', 'remote', 1, 'channel_messages', 'https://example.com/wf-c1', 'main', 3600)"
+    "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('wf-c1', 'remote', 1, 'channel_messages', 'https://example.com/wf-c1', 'main', 3600, 'channel')"
   ).run();
   await env.DB.prepare(
     "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'wf-c1')"
@@ -233,10 +233,10 @@ describe("fan-out limit", () => {
   beforeEach(async () => {
     const reversed = [...seeded].reverse();
     await env.DB.prepare(
-      `INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds) VALUES ${reversed
+      `INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ${reversed
         .map(
           (name) =>
-            `('${name}','remote',1,'channel_messages','https://example.com/${name}','main',3600)`
+            `('${name}','remote',1,'channel_messages','https://example.com/${name}','main',3600,'channel')`
         )
         .join(",")}`
     ).run();
@@ -306,7 +306,7 @@ describe("fan-out limit", () => {
     // ...and one line in the thread for the humans, naming the limit and that
     // the rest were skipped.
     const noticesOf = (texts: string[]) =>
-      texts.filter((t) => t.includes("gatekeeper's limit"));
+      texts.filter((t) => t.includes("gate's limit"));
     const notice = noticesOf(posts)[0];
     expect(notice).toContain(`${seeded.length} agents`);
     expect(notice).toContain(`limit of ${MAX_WOKEN_AGENTS} per message`);
@@ -482,7 +482,8 @@ describe("reaction workflow", () => {
         messageTs: THREAD,
         replyThreadTs: THREAD,
         eventId: "EvOpen",
-        startedBy: "U1"
+        startedBy: "U1",
+        contextId: "ctx-1"
       })
     );
 
@@ -622,7 +623,7 @@ describe("stop reaction (cancel)", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("does not cancel on the gatekeeper's own 🛑 (self-reaction filter)", async () => {
+  it("does not cancel on the gate's own 🛑 (self-reaction filter)", async () => {
     // auth.test resolves the bot user id; a reaction by that same user is ours.
     stubSlack((method) =>
       method === "auth.test"
@@ -932,7 +933,7 @@ describe("lifecycle events", () => {
   it("wakes a mention-only agent when its name appears in prevText of a message_deleted", async () => {
     // Register a mention-only agent named "del-agent" on channel C1.
     await env.DB.prepare(
-      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds) VALUES ('del-agent', 'remote', 1, 'mention', 'https://example.com/del-agent', 'main', 3600)"
+      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('del-agent', 'remote', 1, 'mention', 'https://example.com/del-agent', 'main', 3600, 'channel')"
     ).run();
     await env.DB.prepare(
       "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'del-agent')"
@@ -968,7 +969,7 @@ describe("lifecycle events", () => {
   it("does not wake a mention-only agent when its name appears in neither text nor prevText of a message_deleted", async () => {
     // Register a mention-only agent named "quiet-agent" on channel C1.
     await env.DB.prepare(
-      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds) VALUES ('quiet-agent', 'remote', 1, 'mention', 'https://example.com/quiet-agent', 'main', 3600)"
+      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('quiet-agent', 'remote', 1, 'mention', 'https://example.com/quiet-agent', 'main', 3600, 'channel')"
     ).run();
     await env.DB.prepare(
       "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'quiet-agent')"
@@ -1325,7 +1326,7 @@ describe("public url discovery", () => {
     _resetPublicUrlCacheForTest();
   });
 
-  it("persists the gatekeeper public origin after a verified request", async () => {
+  it("persists the gate public origin after a verified request", async () => {
     _resetPublicUrlCacheForTest();
     const body = JSON.stringify({ type: "url_verification", challenge: "x" });
     const res = await post(body);

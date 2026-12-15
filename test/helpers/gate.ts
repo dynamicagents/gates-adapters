@@ -8,7 +8,7 @@ import type { SlackEnv } from "../../src/slack/env.js";
 
 /**
  * The built-ins a spec's Slack gate declares. The names are the deploying
- * gatekeeper's, so routing wakes `admin` in the admin channel and `onboarding`
+ * gate's, so routing wakes `admin` in the admin channel and `onboarding`
  * in a DM exactly as it does there; every behaviour throws unless the spec
  * gives it, since the real built-ins run on the agent runtime this package
  * never imports.

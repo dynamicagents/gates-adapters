@@ -46,6 +46,7 @@ import {
 } from "@dynamicagents/g2a-protocol";
 import { HITL_RESPONSE_TYPE } from "@dynamicagents/gates-core/hitl";
 import { dataOf, partsText } from "@dynamicagents/gates-core/a2a";
+import { renderTurn, turnAuthorId } from "@dynamicagents/gates-core/dispatch";
 import { agentMessage, makeTask } from "./helpers/a2a.js";
 import { handleSlackInteractivity } from "../src/slack/slack-interactivity-handler.js";
 import { slackHeaders } from "./helpers/slack.js";
@@ -163,7 +164,7 @@ function stub(
           params?: { message?: Message };
         };
         // The message arrives as protobuf-JSON; decode it so assertions run
-        // against the same typed shape the gatekeeper sent.
+        // against the same typed shape the gate sent.
         captured.resumeMessages.push(
           Message.fromJSON(rpc.params?.message ?? {})
         );
@@ -172,7 +173,7 @@ function stub(
           throw new TypeError("fetch failed");
         }
         if (opts.rejectResume) {
-          // Sync reply instead of a Task ack → the gatekeeper treats it as a non-accept.
+          // Sync reply instead of a Task ack → the gate treats it as a non-accept.
           return Response.json({
             jsonrpc: "2.0",
             id: rpc.id ?? 1,
@@ -269,7 +270,7 @@ function promptBlocks(requestId: string): unknown[] {
 /**
  * A click on the prompt's button for `optionId`. Slack sends the message's
  * blocks as they are at the moment of the click; pass `blocks` to click a
- * prompt the gatekeeper has since changed.
+ * prompt the gate has since changed.
  */
 function buttonAction(
   requestId: string,
@@ -306,7 +307,8 @@ async function seedParkedRequest(
     messageTs: "1700.1",
     replyThreadTs: "1700.1",
     eventId: "Ev1",
-    startedBy: "U1"
+    startedBy: "U1",
+    contextId: "ctx-1"
   });
   await suspendForInput("tok-1");
   await createHitlForm({
@@ -364,6 +366,23 @@ function noteOf(update: URLSearchParams | undefined): string | undefined {
 function isAnswered(update: URLSearchParams | undefined): boolean {
   return update?.get("text")?.startsWith("Answered:") ?? false;
 }
+
+/** The words inside the `<turn>` an answer is sent in. */
+function turnBody(text: string): string | undefined {
+  return /^<turn [^>]*>([\s\S]*)<\/turn>$/.exec(text)?.[1];
+}
+
+/**
+ * The bytes the `<turn>` around U1's answer in C1 adds: neither has a row, so
+ * both are named by id, and an ISO instant is the same length at any time.
+ */
+const WRAPPER_BYTES = new TextEncoder().encode(
+  renderTurn("", {
+    author: { id: "U1", label: "U1" },
+    channel: "C1",
+    at: new Date(0).toISOString()
+  })
+).byteLength;
 
 describe("handleSlackInteractivity", () => {
   it("rejects a request with a bad signature", async () => {
@@ -428,8 +447,10 @@ describe("handleSlackInteractivity", () => {
       requestId: "req-1",
       answers: { q1: { optionIds: ["approve"] } }
     });
-    // The human-readable option label rides in the text part.
-    expect(partsText(resume.parts)).toBe("Approve");
+    // The human-readable option label rides in the text part, in a `<turn>`
+    // naming whoever answered.
+    expect(turnBody(partsText(resume.parts))).toBe("Approve");
+    expect(turnAuthorId(partsText(resume.parts))).toBe("U1");
 
     // The paired task row is un-parked.
     expect((await getAgentTaskByToken("tok-1"))?.status).toBe("pending");
@@ -506,7 +527,7 @@ describe("handleSlackInteractivity", () => {
  *
  * All of it runs in `ctx.waitUntil`, after Slack has its ack and shows nothing
  * more of its own accord, so every sign of what happened is an update the
- * gatekeeper makes. The waits between attempts are the runtime's
+ * gate makes. The waits between attempts are the runtime's
  * `scheduler.wait`, stubbed here so the ladder is recorded rather than slept.
  */
 describe("an answer that doesn't reach the agent", () => {
@@ -585,7 +606,7 @@ describe("an answer that doesn't reach the agent", () => {
     stub(captured, { failResume: 6 });
 
     await click(buttonAction("req-again", "approve"));
-    // Slack hands back the prompt as the gatekeeper last left it, note included.
+    // Slack hands back the prompt as the gate last left it, note included.
     await click(
       buttonAction(
         "req-again",
@@ -714,7 +735,7 @@ describe("an answer that doesn't reach the agent", () => {
  * The size bound on a typed answer, enforced where it can still be corrected.
  *
  * The agent runtime refuses message text over `MAX_MESSAGE_TEXT_BYTES`. If the
- * gatekeeper finds that out during the resume — which runs in `ctx.waitUntil`,
+ * gate finds that out during the resume — which runs in `ctx.waitUntil`,
  * after the response has gone — the prompt has already been claimed, so the
  * answer is lost and the question can never be answered again. These three cases
  * pin the boundary that keeps it correctable instead: one byte over, exactly at
@@ -759,13 +780,13 @@ describe("an over-long freeform answer", () => {
     expect((await getAgentTaskByToken("tok-1"))?.status).toBe("awaiting-input");
   });
 
-  it("goes through at exactly the limit", async () => {
+  it("goes through at exactly the limit, its `<turn>` included", async () => {
     // The off-by-one that would make the check useful-looking and wrong.
     await seedParkedRequest("req-exact");
     const captured = emptyCapture();
     stub(captured);
 
-    const answer = "a".repeat(MAX_MESSAGE_TEXT_BYTES);
+    const answer = "a".repeat(MAX_MESSAGE_TEXT_BYTES - WRAPPER_BYTES);
     const ctx = createExecutionContext();
     const res = await handleSlackInteractivity(
       await interactivityRequest(freeformSubmission("req-exact", answer)),
@@ -776,8 +797,35 @@ describe("an over-long freeform answer", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("");
     expect(captured.resumeMessages).toHaveLength(1);
-    expect(partsText(captured.resumeMessages[0].parts)).toBe(answer);
+    const sent = partsText(captured.resumeMessages[0].parts);
+    expect(turnBody(sent)).toBe(answer);
+    expect(new TextEncoder().encode(sent).byteLength).toBe(
+      MAX_MESSAGE_TEXT_BYTES
+    );
     expect((await getHitlForm("req-exact"))?.status).toBe("answered");
+  });
+
+  it("is refused one byte past the limit, counting its `<turn>`", async () => {
+    // Words that fit on their own, in a message the agent would refuse.
+    await seedParkedRequest("req-wrapped");
+    const captured = emptyCapture();
+    stub(captured);
+
+    const ctx = createExecutionContext();
+    const res = await handleSlackInteractivity(
+      await interactivityRequest(
+        freeformSubmission(
+          "req-wrapped",
+          "a".repeat(MAX_MESSAGE_TEXT_BYTES - WRAPPER_BYTES + 1)
+        )
+      ),
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(await res.json()).toMatchObject({ response_action: "errors" });
+    expect(captured.resumeMessages).toEqual([]);
+    expect((await getHitlForm("req-wrapped"))?.status).toBe("awaiting");
   });
 
   it("measures bytes, not characters", async () => {
@@ -838,7 +886,9 @@ describe("the answered state", () => {
     const answer = "I never merge work in progress. ".repeat(400);
     await submit(freeformSubmission("req-essay", answer));
 
-    expect(partsText(captured.resumeMessages[0].parts)).toBe(answer.trim());
+    expect(turnBody(partsText(captured.resumeMessages[0].parts))).toBe(
+      answer.trim()
+    );
     expect(captured.slackUpdates).toHaveLength(1);
     const update = captured.slackUpdates[0];
     expect(isAnswered(update)).toBe(true);
@@ -998,7 +1048,7 @@ describe("a form of one question", () => {
         answers: { q1: { optionIds: ["later"] } }
       }
     );
-    expect(partsText(resume.parts)).toBe("Later");
+    expect(turnBody(partsText(resume.parts))).toBe("Later");
     expect((await getHitlForm("req-one"))?.status).toBe("answered");
     expect(isAnswered(captured.slackUpdates.at(-1))).toBe(true);
   });
@@ -1106,7 +1156,7 @@ describe("a form of several questions", () => {
         answers: { db: { optionIds: ["pg"] }, name: { text: "forms" } }
       }
     );
-    expect(partsText(resume.parts)).toBe(
+    expect(turnBody(partsText(resume.parts))).toBe(
       "Database\nPostgres\n\nName it?\nforms"
     );
     expect((await getHitlForm("req-form"))?.status).toBe("answered");

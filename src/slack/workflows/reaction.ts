@@ -28,7 +28,7 @@ export {
 } from "./reaction-helpers.js";
 
 /**
- * How long after a message's agents start work the gatekeeper speaks up about
+ * How long after a message's agents start work the gate speaks up about
  * deliveries it explicitly rejected, whatever the legs before it were cut by. Derived from when the last retry is expected, not chosen:
  * a remote's push callback is a Workflow step inheriting Cloudflare's default
  * retry policy (`limit: 5, delay: 10s, backoff: exponential`), so its ladder is
@@ -121,7 +121,7 @@ export function deadlineLabel(seconds: number): string {
 
 /** Notice posted when a task burned its whole processing budget without replying. */
 function taskTimedOutText(agentName: string, deadlineSeconds: number): string {
-  return `⏱️ *Agent ${agentName}* didn't reply within the ${deadlineLabel(deadlineSeconds)} limit, so the gatekeeper stopped it. Any later reply will be discarded.`;
+  return `⏱️ *Agent ${agentName}* didn't reply within the ${deadlineLabel(deadlineSeconds)} limit, so the gate stopped it. Any later reply will be discarded.`;
 }
 
 /**
@@ -139,7 +139,7 @@ async function surfaceRejectedDeliveries(eventId: string): Promise<void> {
     for (const row of pending) {
       if (!row.lastError) continue;
       try {
-        // App branding (null) — this is a gatekeeper error notice, not an agent reply.
+        // App branding (null) — this is a gate error notice, not an agent reply.
         await postReply(
           row.channelId,
           row.replyThreadTs,
@@ -271,7 +271,7 @@ async function cancelPendingTasks(
           reason: "task-timeout",
           actorUserId: null
         });
-        // App branding (null) — a gatekeeper notice, not an agent reply. One line per
+        // App branding (null) — a gate notice, not an agent reply. One line per
         // agent whatever the cancel outcome: "we stopped it" and "it refused to
         // stop" look identical from the thread, since either way no reply lands.
         await postReply(

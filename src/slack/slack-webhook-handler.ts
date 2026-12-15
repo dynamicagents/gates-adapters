@@ -68,7 +68,7 @@ interface MessageEdit {
   /**
    * Bot id of the edited/deleted message's author, when it was posted by an app.
    * A `message_changed` carries this on the nested `message` (not the top-level
-   * event), so the outer bot filter misses it. Present ⇒ the gatekeeper's own edit
+   * event), so the outer bot filter misses it. Present ⇒ the gate's own edit
    * (e.g. swapping a HITL prompt to its answered state); such edits are dropped,
    * never fed back as a turn.
    */
@@ -128,7 +128,7 @@ function isNoOpEdit(edit: MessageEdit): boolean {
 /**
  * Map a parsed Slack webhook payload to the Workflow it should drive.
  *
- * Exported for unit-testing in isolation. The gatekeeper calls this via
+ * Exported for unit-testing in isolation. The gate calls this via
  * handleSlackEvent — not directly.
  *
  * Note: parseSlackWebhookBody only types app_mention, direct_message,
@@ -163,7 +163,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       : { kind: "ignore", reason: `interactive: ${payload.kind}` };
   }
 
-  // `event_id` is Slack's idempotency key and this gatekeeper's dedupe anchor — the
+  // `event_id` is Slack's idempotency key and this gate's dedupe anchor — the
   // Message/Reaction/Cancel workflow instance ids and the `agent_tasks` token PK
   // all derive from it. Minting a substitute (a random UUID) would make a Slack
   // retry miss every one of those and double-dispatch the whole fan-out, so an
@@ -265,7 +265,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       // 🛑 stop reaction → cancel the reacted message's in-flight fan-out. Only
       // the STOP_REACTION on a message item is actionable; every other emoji and
       // `reaction_removed` falls through to `ignore`. The reactor (event.user) is
-      // carried so the handler can drop the gatekeeper's own initial reaction.
+      // carried so the handler can drop the gate's own initial reaction.
       if (eventType === "reaction_added" && event) {
         const reaction = str(event.reaction);
         if (reaction !== STOP_REACTION) {
@@ -468,11 +468,11 @@ async function triggerWorkflow(
     } catch (err) {
       if (isInstanceExistsError(err)) {
         if (attempt > 1) return "created";
-        console.log("[gatekeeper] duplicate event — skipping", { eventId: id });
+        console.log("[gate] duplicate event — skipping", { eventId: id });
         return "duplicate";
       }
       const delay: number | undefined = CREATE_RETRY_DELAYS_MS[attempt - 1];
-      console.error("[gatekeeper] failed to create workflow instance", {
+      console.error("[gate] failed to create workflow instance", {
         eventId: id,
         attempt,
         lastAttempt: delay === undefined,
@@ -487,7 +487,7 @@ async function triggerWorkflow(
 /**
  * Say in the thread that a message never reached its agents, because its
  * workflow could not be started, and take the 🛑 off it if it got one: nothing
- * is working on it. Gatekeeper-branded, like every notice of its own.
+ * is working on it. Gate-branded, like every notice of its own.
  * Best-effort: the `console.error` above is the record either way.
  */
 async function noticeMessageLost(
@@ -498,12 +498,12 @@ async function noticeMessageLost(
     await postReply(
       params.channelId,
       replyThreadTs(params),
-      "⚠️ This message didn't reach its agents: the gatekeeper couldn't start handling it. Please send it again.",
+      "⚠️ This message didn't reach its agents: the gate couldn't start handling it. Please send it again.",
       null,
       null
     );
   } catch (err) {
-    console.error("[gatekeeper] failed to post the lost-message notice", {
+    console.error("[gate] failed to post the lost-message notice", {
       eventId: params.eventId,
       err: String(err)
     });
@@ -512,7 +512,7 @@ async function noticeMessageLost(
   try {
     await removeReaction(params.channelId, params.ts, STOP_REACTION);
   } catch (err) {
-    console.error("[gatekeeper] failed to remove the stop reaction", {
+    console.error("[gate] failed to remove the stop reaction", {
       eventId: params.eventId,
       err: String(err)
     });
@@ -530,17 +530,17 @@ async function addStopReaction(params: ClassifiedMessageParams): Promise<void> {
   try {
     await addReaction(params.channelId, params.ts, STOP_REACTION);
   } catch (err) {
-    console.error("[gatekeeper] failed to add stop reaction", {
+    console.error("[gate] failed to add stop reaction", {
       eventId: params.eventId,
       err: String(err)
     });
   }
 }
 
-/** Notice posted when a message woke more agents than the gatekeeper may start. */
+/** Notice posted when a message woke more agents than the gate may start. */
 function fanOutClampedText(resolved: number): string {
   const skipped = resolved - MAX_WOKEN_AGENTS;
-  return `⚠️ This message reached ${resolved} agents, more than the gatekeeper's limit of ${MAX_WOKEN_AGENTS} per message. The first ${MAX_WOKEN_AGENTS} in name order were woken; the other ${skipped} ${skipped === 1 ? "was" : "were"} skipped.`;
+  return `⚠️ This message reached ${resolved} agents, more than the gate's limit of ${MAX_WOKEN_AGENTS} per message. The first ${MAX_WOKEN_AGENTS} in name order were woken; the other ${skipped} ${skipped === 1 ? "was" : "were"} skipped.`;
 }
 
 /**
@@ -553,7 +553,7 @@ function fanOutClampedText(resolved: number): string {
  * reaction or either workflow sees a target.
  *
  * Never expected to bind: it takes a hundred agents woken by one message, and a
- * channel configured that way wants something other than a gatekeeper. So if it
+ * channel configured that way wants something other than a gate. So if it
  * does bind it is said out loud in both directions — a log line here and one line
  * in the thread (see {@link postFanOutClampedNotice}) — rather than agents going
  * quietly missing.
@@ -570,7 +570,7 @@ function clampFanOut(
 ): ResolvedTarget[] {
   if (targets.length <= MAX_WOKEN_AGENTS) return targets;
   console.error(
-    "[gatekeeper] fan-out over the woken-agent limit — skipping the excess",
+    "[gate] fan-out over the woken-agent limit — skipping the excess",
     {
       eventId: params.eventId,
       channelId: params.channelId,
@@ -606,7 +606,7 @@ async function postFanOutClampedNotice(
   params: ClassifiedMessageParams
 ): Promise<void> {
   try {
-    // App branding (null) — a gatekeeper notice, not an agent reply, posted where
+    // App branding (null) — a gate notice, not an agent reply, posted where
     // this message's replies go.
     await postReply(
       params.channelId,
@@ -616,7 +616,7 @@ async function postFanOutClampedNotice(
       null
     );
   } catch (err) {
-    console.error("[gatekeeper] failed to post the fan-out limit notice", {
+    console.error("[gate] failed to post the fan-out limit notice", {
       eventId: params.eventId,
       err: String(err)
     });
@@ -646,7 +646,7 @@ async function triggerReactionWorkflow(
     return true;
   } catch (err) {
     if (isInstanceExistsError(err)) return false; // duplicate delivery — already running
-    console.error("[gatekeeper] failed to start reaction workflow", {
+    console.error("[gate] failed to start reaction workflow", {
       eventId: params.eventId,
       err: String(err)
     });
@@ -675,10 +675,10 @@ export function _resetAnchorCacheForTest(): void {
 }
 
 /**
- * Isolate-level memo of the gatekeeper's public origin (the JWT `iss` + `jku` host
+ * Isolate-level memo of the gate's public origin (the JWT `iss` + `jku` host
  * for remote agents). Discovered from the first *signature-verified* Slack
  * request and persisted to D1 once per isolate, so the Message Workflow (which
- * has no `Request` in scope) can read it when signing gatekeeper tokens. Resets to
+ * has no `Request` in scope) can read it when signing gate tokens. Resets to
  * null on cold start (new deploy, domain change), triggering a fresh write.
  */
 let cachedPublicUrl: string | null = null;
@@ -689,7 +689,7 @@ export function _resetPublicUrlCacheForTest(): void {
 }
 
 /**
- * Persist the gatekeeper's public origin, derived from a request that has already
+ * Persist the gate's public origin, derived from a request that has already
  * passed Slack signature verification — so an unauthenticated caller can never
  * set or poison this trust anchor. Cheap after the first write: the isolate memo
  * short-circuits every subsequent request.
@@ -725,13 +725,13 @@ export async function guardTeamId(
   if (cachedAnchorTeamId === null) {
     // Anchor not yet pinned — bootstrap grace; reconcile will set it on its next run.
     console.log(
-      "[gatekeeper] team_id anchor not yet set — skipping guard (bootstrap grace)"
+      "[gate] team_id anchor not yet set — skipping guard (bootstrap grace)"
     );
     return null;
   }
 
   if (eventTeamId !== cachedAnchorTeamId) {
-    console.error("[gatekeeper] team_id mismatch — rejecting event", {
+    console.error("[gate] team_id mismatch — rejecting event", {
       eventTeamId,
       anchor: cachedAnchorTeamId
     });
@@ -742,7 +742,7 @@ export async function guardTeamId(
 }
 
 // ---------------------------------------------------------------------------
-// Entry point — called by the gatekeeper fetch handler
+// Entry point — called by the gate fetch handler
 // ---------------------------------------------------------------------------
 
 /**
@@ -771,7 +771,7 @@ export async function handleSlackEvent(
     throw err;
   }
 
-  // Signature verified above — safe to record the gatekeeper's public origin now.
+  // Signature verified above — safe to record the gate's public origin now.
   await discoverPublicUrl(request);
 
   const payload = parseSlackWebhookBody(rawBody, { headers: request.headers });
@@ -779,7 +779,7 @@ export async function handleSlackEvent(
 
   switch (classification.kind) {
     case "challenge":
-      console.log("[gatekeeper] url_verification challenge");
+      console.log("[gate] url_verification challenge");
       return Response.json({ challenge: classification.challenge });
 
     case "message": {
@@ -801,7 +801,7 @@ export async function handleSlackEvent(
           });
           const targets = clampFanOut(resolved, base);
           if (targets.length === 0) {
-            console.log("[gatekeeper] no agent woken — staying silent", {
+            console.log("[gate] no agent woken — staying silent", {
               eventId: base.eventId,
               channelId: base.channelId
             });
@@ -821,7 +821,7 @@ export async function handleSlackEvent(
                 base.channelId,
                 threadKey
               ).catch((err: unknown) => {
-                console.error("[gatekeeper] open-task lookup failed", {
+                console.error("[gate] open-task lookup failed", {
                   eventId: base.eventId,
                   agent: t.agent.name,
                   err: String(err)
@@ -881,7 +881,7 @@ export async function handleSlackEvent(
       const guardResponse = await guardTeamId(classification.params.teamId);
       if (guardResponse) return guardResponse;
       const params = classification.params;
-      // The gatekeeper pre-adds the 🛑 itself, which fires a reaction_added for the
+      // The gate pre-adds the 🛑 itself, which fires a reaction_added for the
       // bot. Filter it here (getBotUserId is cached) so we don't spin a workflow
       // — and never self-cancel — on our own reaction. Off-path so the ack is
       // never delayed; the CancelWorkflow dedupes Slack retries by event_id.
@@ -896,7 +896,7 @@ export async function handleSlackEvent(
     }
 
     case "ignore":
-      console.log("[gatekeeper] event ignored", {
+      console.log("[gate] event ignored", {
         reason: classification.reason
       });
       return OK();
@@ -905,7 +905,7 @@ export async function handleSlackEvent(
     // to 3×, but the defect is deterministic so those also fail and the delivery
     // surfaces in the app dashboard — which is the point.
     case "invalid":
-      console.warn("[gatekeeper] event rejected", {
+      console.warn("[gate] event rejected", {
         reason: classification.reason
       });
       return new Response("Bad Request", { status: 400 });

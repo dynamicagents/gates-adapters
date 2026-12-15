@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { testEnv as env } from "../helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import {
+  completeAgentTask,
   getAgentTaskByToken,
-  suspendForInput
+  suspendForInput,
+  updateAgent
 } from "@dynamicagents/gates-core/storage";
 import { AGENT_UNREACHABLE_BASE_TEXT } from "../../src/slack/workflows/message-helpers.js";
 import { STOP_REACTION } from "../../src/slack/workflows/reaction.js";
@@ -27,7 +29,7 @@ useStorageReset();
 
 // The single MessageWorkflow handles every woken agent for an event, dispatching
 // each over A2A. The built-in agents' end-to-end cases run where the built-ins
-// are hosted, in the deploying gatekeeper; here, remote custom agents (HTTP +
+// are hosted, in the deploying gate; here, remote custom agents (HTTP +
 // async push callback) against the one workflow binding.
 
 // ---------------------------------------------------------------------------
@@ -232,17 +234,23 @@ describe("MessageWorkflow — remote custom agents", () => {
     });
   }
 
+  /** The `contextId` a JSON-RPC request to the agent carried. */
+  function contextSent(rpc: unknown): string | undefined {
+    return (rpc as { params?: { message?: { contextId?: string } } }).params
+      ?.message?.contextId;
+  }
+
   beforeEach(async () => {
     await env.DB.prepare(
       `INSERT OR IGNORE INTO agents
-         (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds)
-       VALUES ('${AGENT_NAME}', 'remote', 1, 'channel_messages', '${REMOTE_ENDPOINT}', '${REMOTE_TENANT}', 3600)`
+         (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope)
+       VALUES ('${AGENT_NAME}', 'remote', 1, 'channel_messages', '${REMOTE_ENDPOINT}', '${REMOTE_TENANT}', 3600, 'channel')`
     ).run();
     await env.DB.prepare(
       `INSERT OR IGNORE INTO agent_channels (channel_id, agent_name)
        VALUES ('${REMOTE_CHANNEL}', '${AGENT_NAME}')`
     ).run();
-    await setPublicUrl("https://gatekeeper.test");
+    await setPublicUrl("https://gate.test");
     await setAllowedRemoteAgentDomains(["remote.example.com"]);
   });
 
@@ -443,6 +451,95 @@ describe("MessageWorkflow — remote custom agents", () => {
     } finally {
       await msgIntrospector.dispose();
       await reactionIntrospector.dispose();
+    }
+  });
+
+  it("a join carries its task's own contextId, even after the agent's scope has changed", async () => {
+    const remoteMessages: unknown[] = [];
+    stubFetch({ remoteMessages });
+    const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+    try {
+      const first = await openTask(introspector);
+      const opened = await getAgentTaskByToken(await tokenFor(first.eventId));
+      expect(opened?.contextId).toBe(
+        `agent=remote%3A${AGENT_NAME}&channel=${REMOTE_CHANNEL}`
+      );
+
+      // Narrowed while the task is open: a new task here would now get a
+      // thread's context, but this message joins the open one.
+      await updateAgent(AGENT_NAME, { contextScope: "thread" });
+      const reply = makeChannelMessageRequest(REMOTE_CHANNEL, first.ts);
+      await trigger(reply.body);
+      const instances = await introspector.get();
+      await instances[1].waitForStatus("complete");
+
+      expect(remoteMessages).toHaveLength(2);
+      expect(JSON.stringify(remoteMessages[1])).toContain(
+        '"taskId":"task-remote-1"'
+      );
+      expect(contextSent(remoteMessages[1])).toBe(opened?.contextId);
+    } finally {
+      await introspector.dispose();
+    }
+  });
+
+  it("under thread, a later message in a thread whose task has closed starts a task in the thread's context", async () => {
+    await updateAgent(AGENT_NAME, { contextScope: "thread" });
+    const remoteMessages: unknown[] = [];
+    stubFetch({ remoteMessages });
+    const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+    try {
+      const first = await openTask(introspector);
+      const firstToken = await tokenFor(first.eventId);
+      await completeAgentTask(firstToken);
+
+      const reply = makeChannelMessageRequest(REMOTE_CHANNEL, first.ts);
+      await trigger(reply.body);
+      const instances = await introspector.get();
+      await instances[1].waitForStatus("complete");
+
+      // A task of its own, not a join: the first one is over.
+      expect(remoteMessages).toHaveLength(2);
+      expect(JSON.stringify(remoteMessages[1])).not.toContain('"taskId"');
+      // In the same context as the thread's first task, so the agent carries
+      // on the same conversation: a context never ends inside a thread.
+      const context = `agent=remote%3A${AGENT_NAME}&channel=${REMOTE_CHANNEL}&thread=${first.ts}`;
+      expect(contextSent(remoteMessages[0])).toBe(context);
+      expect(contextSent(remoteMessages[1])).toBe(context);
+      expect(
+        (await getAgentTaskByToken(await tokenFor(reply.eventId)))?.contextId
+      ).toBe(context);
+    } finally {
+      await introspector.dispose();
+    }
+  });
+
+  it("records the reply's thread from the message, whatever the scope", async () => {
+    // The widest scope: one context for the agent, but its replies still go
+    // where each message was.
+    await updateAgent(AGENT_NAME, { contextScope: "agent" });
+    const remoteMessages: unknown[] = [];
+    stubFetch({ remoteMessages });
+    const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+    try {
+      const first = await openTask(introspector);
+      await completeAgentTask(await tokenFor(first.eventId));
+      const reply = makeChannelMessageRequest(REMOTE_CHANNEL, first.ts);
+      await trigger(reply.body);
+      const instances = await introspector.get();
+      await instances[1].waitForStatus("complete");
+
+      const context = `agent=remote%3A${AGENT_NAME}`;
+      // A top-level message replies at channel level...
+      const opened = await getAgentTaskByToken(await tokenFor(first.eventId));
+      expect(opened?.contextId).toBe(context);
+      expect(opened?.replyThreadTs).toBeNull();
+      // ...and a message in a thread replies in that thread.
+      const threaded = await getAgentTaskByToken(await tokenFor(reply.eventId));
+      expect(threaded?.contextId).toBe(context);
+      expect(threaded?.replyThreadTs).toBe(first.ts);
+    } finally {
+      await introspector.dispose();
     }
   });
 

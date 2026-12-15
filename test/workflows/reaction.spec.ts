@@ -192,7 +192,7 @@ function captureWithCancellableAgent(): {
 /**
  * Seed a pending remote task (and its agent) for `eventId`. `taskDeadlineSeconds`
  * goes straight to `registerAgent`, so omitting it leaves the agent on the
- * gatekeeper default — which is what the byte-identical-default tests rely on.
+ * gate default — which is what the byte-identical-default tests rely on.
  */
 async function seedPendingTask(
   eventId: string,
@@ -217,7 +217,8 @@ async function seedPendingTask(
     messageTs: "1700.1",
     replyThreadTs: null,
     eventId,
-    startedBy: "U1"
+    startedBy: "U1",
+    contextId: "ctx-1"
   });
   if (lastError) await recordAgentTaskError(token, lastError);
 }
@@ -400,7 +401,7 @@ describe("ReactionWorkflow", () => {
     }
   });
 
-  it("names the agent's own limit, not the gatekeeper default", async () => {
+  it("names the agent's own limit, not the gate default", async () => {
     const captured = captureWithCancellableAgent();
     const introspector = await introspectWorkflow(env.REACTION_WORKFLOW);
     try {

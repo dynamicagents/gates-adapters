@@ -29,7 +29,8 @@ import {
   ensureStopReaction,
   handleUnreachable,
   joinMessage,
-  openTasksFor
+  openTasksFor,
+  taskContextId
 } from "./message-helpers.js";
 
 /**
@@ -73,7 +74,7 @@ async function runAgentTask(
   let result;
   try {
     result = await step.do(`dispatch:${plan.agent.name}`, () =>
-      dispatchMessage(p, plan)
+      dispatchMessage(p, plan, token)
     );
   } catch (err) {
     await step.do(`unrecord-task:${plan.agent.name}`, () =>
@@ -118,12 +119,12 @@ async function runAgentTask(
   }
 
   // A non-accepted dispatch cannot emit task updates, so remove the prewritten
-  // correlation row before surfacing its gatekeeper-controlled error to the user.
+  // correlation row before surfacing its gate-controlled error to the user.
   await step.do(`unrecord-task:${plan.agent.name}`, () =>
     deleteAgentTask(token)
   );
 
-  // The only non-accepted outcome is a gatekeeper-controlled error reply: an agent
+  // The only non-accepted outcome is a gate-controlled error reply: an agent
   // that failed to acknowledge the task, an endpoint rejected by policy, or a
   // deterministic A2A protocol refusal (the agent answered with a JSON-RPC error
   // naming what it won't do). All three are verdicts rather than faults, so they
@@ -155,7 +156,7 @@ async function joinTask(
   step: WorkflowStep,
   p: MessageWorkflowParams,
   plan: AgentPlan,
-  row: Pick<AgentTaskRow, "token" | "taskId" | "eventId">
+  row: Pick<AgentTaskRow, "token" | "taskId" | "eventId" | "contextId">
 ): Promise<JoinOutcome | "undelivered"> {
   const name = plan.agent.name;
   const woke = await step.do(`wake:${name}`, () => wakeTask(row.token));
@@ -264,7 +265,9 @@ export class MessageWorkflow extends WorkflowEntrypoint<
             replyThreadTs: threadTs,
             eventId: p.eventId,
             // Who an approval this task later raises should mention, if anyone.
-            startedBy: startedBy(p)
+            startedBy: startedBy(p),
+            // Decided here, once: the dispatch and every join send this.
+            contextId: await taskContextId(p, plan)
           });
           out.push(token);
         }

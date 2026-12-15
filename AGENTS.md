@@ -2,7 +2,7 @@
 
 Channel plugins for a gate built on `@dynamicagents/gates-core`, one subpath per
 channel. The only channel is Slack, under `./slack`. [`README.md`](README.md)
-covers how a deploying gatekeeper installs it. This file holds the rules for
+covers how a deploying gate installs it. This file holds the rules for
 changing it.
 
 **Read this with the workspace's `AGENTS.md`.** The rules that span the gate
@@ -23,8 +23,8 @@ gates-core and never decides who may do what: the admin-channel check, which
 agent rows are built-ins, the verified origin and sanitising before storage
 stay in core.
 
-**A channel never imports `@dynamicagents/core`.** The built-in agents run on
-the agent runtime, so they stay in the deploying gatekeeper, which builds a
+**A channel never imports `@dynamicagents/agents-core`.** The built-in agents run on
+the agent runtime, so they stay in the deploying gate, which builds a
 `ChannelBuiltins` and passes it to `createSlackGate`. A published channel that
 imported the runtime would pull the agent side's release train into every gate.
 The `no-restricted-imports` rule in [`eslint.config.js`](eslint.config.js)
@@ -56,7 +56,7 @@ rest of `src/slack/` is the Slack side of the gate:
 
 **The Slack directory tables do not move.** `slack_users` and `slack_channels`
 ([`src/slack/db/schema.ts`](src/slack/db/schema.ts)) keep their table, column
-and drizzle property names, because the deploying gatekeeper composes this
+and drizzle property names, because the deploying gate composes this
 schema with core's and owns the migrations. Order a model's exported functions
 in `src/slack/db/models/` the way gates-core orders its storage models: create,
 read, update, delete.
@@ -71,7 +71,7 @@ its reach are in gates-core's `AGENTS.md`; slack-gate's
 ## gates-core is a peer
 
 `@dynamicagents/gates-core` is a `peerDependency` held inside one minor, because
-a channel contract change is a gates-core minor. The deploying gatekeeper
+a channel contract change is a gates-core minor. The deploying gate
 installs one copy and every channel shares it: two copies would each keep their
 own installed gate, so code reading the other copy would find none installed. [`test/gates-core.spec.ts`](test/gates-core.spec.ts) asserts the contract
 version as a literal, so a gates-core that moved to another contract fails here

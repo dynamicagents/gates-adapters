@@ -16,7 +16,7 @@ function schemaSql(): string {
 /**
  * Wipe storage and apply the fixture before every test in the calling file:
  * `useStorageReset` from gates-core's `./testing`, over its published dump of the
- * deploying gatekeeper's schema (Slack tables included). Call it directly
+ * deploying gate's schema (Slack tables included). Call it directly
  * under the imports, above every other hook.
  */
 export function useStorageReset(): void {

@@ -1,8 +1,8 @@
 /**
  * `@dynamicagents/gates-plugins/slack`: the Slack channel for a gate built on
- * `@dynamicagents/gates-core`. A deploying gatekeeper calls
+ * `@dynamicagents/gates-core`. A deploying gate calls
  * {@link createSlackGate} at the top level of its entry module and re-exports
- * the Workflow classes it returns; the rest is what that gatekeeper's own code
+ * the Workflow classes it returns; the rest is what that gate's own code
  * (its built-in agents, its schema composition) reads of the Slack side.
  */
 
@@ -61,7 +61,7 @@ export {
 export { slackTsToIso } from "./util/slack-ts.js";
 
 // A human-in-the-loop form as Slack shows it: the prompt posted in the thread
-// and the modal that answers it. Exported so a deploying gatekeeper can check
+// and the modal that answers it. Exported so a deploying gate can check
 // that what its own agents ask renders within Slack's limits.
 export { formView, requestBlocks } from "./hitl/render.js";
 

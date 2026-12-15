@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
-// The database the deploying gatekeeper's migrations produce, Slack tables
+// The database the deploying gate's migrations produce, Slack tables
 // included: gates-core's published fixture, which slack-gate's
 // `scripts/export-core-schema.mjs` regenerates and diffs against its
 // migrations. Read here, in Node, and bound into the pool for
@@ -29,7 +29,7 @@ const TEST_GATEKEEPER_JWT_PRIVATE_KEY = JSON.stringify({
 
 /**
  * Specs run inside workerd, not Node: a channel runs in the deploying
- * gatekeeper's Worker, so its specs boot the same runtime. `test/worker.ts` is
+ * gate's Worker, so its specs boot the same runtime. `test/worker.ts` is
  * the host Worker that owns the bindings `wrangler.jsonc` declares.
  */
 export default defineConfig({

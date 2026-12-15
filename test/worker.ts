@@ -1,7 +1,7 @@
 /**
  * The host Worker the test pool boots: it owns the bindings in
  * `wrangler.jsonc` and exports the Workflow classes they name, as a deploying
- * gatekeeper's entry module does.
+ * gate's entry module does.
  *
  * No gate is installed here: `test/setup.ts` installs a fresh one before every
  * case, in this same isolate, which is where the Workflows run.

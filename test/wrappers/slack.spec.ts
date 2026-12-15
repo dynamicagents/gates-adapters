@@ -6,6 +6,7 @@ import {
   fetchChannelMemberIds,
   getBotUserId,
   postReply,
+  postBlocks,
   addReaction,
   removeReaction,
   _resetBotInfoCacheForTest
@@ -163,6 +164,16 @@ describe("postReply", () => {
     expect(captured?.has("thread_ts")).toBe(false);
   });
 
+  it("asks for its links to unfurl", async () => {
+    let captured: URLSearchParams | undefined;
+    stubSlack((method, body) => {
+      if (method === "chat.postMessage") captured = body;
+      return { ok: true };
+    });
+    await postReply("C1", "1700.1", "see https://agent.example/a/document/t");
+    expect(captured?.get("unfurl_links")).toBe("true");
+  });
+
   it("sets username when a display name is provided", async () => {
     let captured: URLSearchParams | undefined;
     stubSlack((method, body) => {
@@ -218,6 +229,24 @@ describe("postReply", () => {
     await expect(postReply("C1", null, "x")).rejects.toThrow(
       /channel_not_found/
     );
+  });
+});
+
+describe("postBlocks", () => {
+  it("asks for its links to unfurl, and returns the message ts", async () => {
+    let captured: URLSearchParams | undefined;
+    stubSlack((method, body) => {
+      if (method === "chat.postMessage") captured = body;
+      return { ok: true, ts: "1.2" };
+    });
+    const ts = await postBlocks({
+      channelId: "C1",
+      threadTs: "1700.1",
+      blocks: [{ type: "section", text: { type: "mrkdwn", text: "Approve?" } }],
+      text: "Approve?"
+    });
+    expect(ts).toBe("1.2");
+    expect(captured?.get("unfurl_links")).toBe("true");
   });
 });
 

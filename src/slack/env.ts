@@ -3,9 +3,9 @@ import type { GateEnv } from "@dynamicagents/gates-core";
 
 /**
  * The bindings the Slack channel reads, declared structurally on top of core's
- * slice. A published package cannot name the deploying gatekeeper's generated
+ * slice. A published package cannot name the deploying gate's generated
  * `Env`; that `Env` satisfies this one with no cast, under the same binding
- * names the gatekeeper's `wrangler.jsonc` declares.
+ * names the gate's `wrangler.jsonc` declares.
  */
 export interface SlackEnv extends GateEnv {
   /** Bot token (`xoxb-...`) every Slack Web API call is made with. */

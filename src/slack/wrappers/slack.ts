@@ -164,12 +164,19 @@ export async function getBotUserId(): Promise<string | null> {
 }
 
 /**
+ * Asked for on every post rather than left to Slack's default, which its docs
+ * do not agree on for an app's message. An agent's artifact link previews as
+ * the artifact's title and approval only when its message unfurls.
+ */
+const UNFURL = { unfurl_links: true } as const;
+
+/**
  * Post a bot reply via `chat.postMessage`. Pass `threadTs` to reply inside a
  * thread; pass null to post at the top level (e.g. in a DM). Pass `username` to
  * render the message under a custom name (the agent's display name) — requires
  * the `chat:write.customize` scope; a null/empty value is omitted so the default
  * app name is used. Stored agent names/display names are already trimmed at the
- * model layer, so no trimming happens here. The gatekeeper owns the bot token, so
+ * model layer, so no trimming happens here. The gate owns the bot token, so
  * all agent replies flow through here.
  */
 export async function postReply(
@@ -192,6 +199,7 @@ export async function postReply(
       {
         channel: channelId,
         text: mrkdwn,
+        ...UNFURL,
         ...(threadTs ? { thread_ts: threadTs } : {}),
         ...(username ? { username } : {}),
         ...(iconUrl ? { icon_url: iconUrl } : {})
@@ -237,6 +245,7 @@ export async function postBlocks(input: {
       channel: input.channelId,
       blocks: input.blocks,
       text: input.text,
+      ...UNFURL,
       ...(input.threadTs ? { thread_ts: input.threadTs } : {}),
       ...(input.username ? { username: input.username } : {}),
       ...(input.iconUrl ? { icon_url: input.iconUrl } : {})

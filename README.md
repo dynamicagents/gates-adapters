@@ -1,6 +1,6 @@
 # @dynamicagents/gates-plugins
 
-Channel plugins for a Dynamic Agents gatekeeper built on
+Channel plugins for a Dynamic Agents gate built on
 `@dynamicagents/gates-core`. Each channel is its own subpath, so a gate's bundle
 holds only the channel it imports. There is no root export.
 
@@ -8,7 +8,7 @@ holds only the channel it imports. There is no root export.
 | --------- | ------- |
 | `./slack` | Slack   |
 
-`@dynamicagents/gates-core` is a peer dependency: the deploying gatekeeper
+`@dynamicagents/gates-core` is a peer dependency: the deploying gate
 installs it once, and every channel shares that copy.
 
 ```bash
@@ -30,7 +30,8 @@ const gate = createSlackGate<Env>({
   options: {
     hitlTtlSeconds: 7 * 24 * 60 * 60,
     defaultTaskDeadlineSeconds: 60 * 60,
-    taskRetentionSeconds: 30 * 24 * 60 * 60
+    taskRetentionSeconds: 30 * 24 * 60 * 60,
+    defaultContextScope: "channel"
   },
   builtins
 });
@@ -64,15 +65,15 @@ export default {
   and the Workflow bindings, on top of core's `GateEnv`. The deploying Worker's
   generated `Env` satisfies it under the same names.
 
-**Built-in agents are supplied by the deploying gatekeeper.** This package never
-imports `@dynamicagents/core`, so it cannot host agents. A gatekeeper that has
+**Built-in agents are supplied by the deploying gate.** This package never
+imports `@dynamicagents/agents-core`, so it cannot host agents. A gate that has
 some passes a `ChannelBuiltins` (from `@dynamicagents/gates-core`) as
 `builtins`: their names, the identity each is called as in a channel, their
 endpoint and in-process transport, the key their callbacks are signed with,
 and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
-`./slack` also exports what a gatekeeper's own code reads of the Slack side:
+`./slack` also exports what a gate's own code reads of the Slack side:
 `slackChannel`, the directory schema and models, the Slack text helpers, and
 the prompt renderers. [`src/slack/index.ts`](src/slack/index.ts) is the list.
 

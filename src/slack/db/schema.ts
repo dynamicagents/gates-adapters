@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 
 /**
- * The Slack channel's own tables. They live in the deploying gatekeeper's D1
+ * The Slack channel's own tables. They live in the deploying gate's D1
  * beside core's, created by its migrations; this module declares them with the
  * same table, column and TS property names, so a schema composed of core's and
  * this one generates no migration.

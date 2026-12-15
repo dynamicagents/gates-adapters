@@ -8,6 +8,7 @@ import {
   replyThreadTs,
   startedBy,
   ensureStopReaction,
+  taskContextId,
   type AgentPlan
 } from "../../src/slack/workflows/message-helpers.js";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
@@ -225,6 +226,7 @@ describe("dispatchMessage", () => {
         a2aEndpoint: "https://notapproved.example.com/a2a",
         tenantId: "main"
       },
+      contextScope: "channel",
       text: "hello",
       channelName: null,
       user: {
@@ -234,13 +236,68 @@ describe("dispatchMessage", () => {
         isOrgAdmin: false
       }
     };
-    const result = await dispatchMessage(makeParams(), plan);
+    // The task row `record-tasks` writes first, whose contextId the dispatch
+    // sends.
+    await registerAgent({ ...plan.agent, notifyOn: "mention" });
+    await createAgentTask({
+      token: "tok-blocked",
+      taskId: null,
+      agentName: "blocked-agent",
+      channelId: "C1",
+      messageTs: "1700.1",
+      replyThreadTs: null,
+      eventId: "Ev1",
+      startedBy: "U1",
+      contextId: "agent=remote%3Ablocked-agent&channel=C1"
+    });
+    const result = await dispatchMessage(makeParams(), plan, "tok-blocked");
     expect(result).toMatchObject({
       kind: "error_reply",
       text: expect.stringContaining("security policy")
     });
     expect((result as { kind: "error_reply"; text: string }).text).toContain(
       "blocked-agent"
+    );
+  });
+});
+
+describe("taskContextId", () => {
+  const agent = {
+    name: "scoped-agent",
+    kind: "remote" as const,
+    a2aEndpoint: "https://scoped.example.com/a2a",
+    tenantId: "main"
+  };
+  const plan = (contextScope?: AgentPlan["contextScope"]): AgentPlan => ({
+    agent,
+    ...(contextScope ? { contextScope } : {}),
+    text: "hello",
+    channelName: null,
+    user: {
+      slackUserId: "U1",
+      displayName: null,
+      isPrimaryOwner: false,
+      isOrgAdmin: false
+    }
+  });
+
+  it("gives the task the context of the plan's scope", async () => {
+    expect(await taskContextId(makeParams(), plan("agent"))).toBe(
+      "agent=remote%3Ascoped-agent"
+    );
+  });
+
+  // A plan cached by an instance that resolved before the deploy carries no
+  // scope: replayed on this code it reads the agent's own rather than failing
+  // the fan-out's record step.
+  it("reads the agent's scope for a plan cached without one", async () => {
+    await registerAgent({
+      ...agent,
+      notifyOn: "mention",
+      contextScope: "agent"
+    });
+    expect(await taskContextId(makeParams(), plan())).toBe(
+      "agent=remote%3Ascoped-agent"
     );
   });
 });
@@ -293,7 +350,8 @@ describe("collectIfEventDrained (fan-out drain)", () => {
       messageTs: "1700.1",
       replyThreadTs: null,
       eventId: "EvDrain",
-      startedBy: "U1"
+      startedBy: "U1",
+      contextId: "ctx-1"
     });
 
   it("signals collect only once the last pending task of the event is done", async () => {
