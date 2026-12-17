@@ -95,6 +95,10 @@ async function showAnswered(form: PostedHitlForm): Promise<void> {
  */
 export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
   name: "slack",
+  // The channel contract this adapter is written against, as a literal. Left
+  // out, it would be read from whichever gates-core is installed beside this
+  // package, and core's startup check against that same value could not fail.
+  contractVersion: 1,
 
   // Slack DM channel ids start with `D` (`C` = channel, `G` = group).
   isDirect(ref) {

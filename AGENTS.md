@@ -73,9 +73,12 @@ its reach are in gates-core's `AGENTS.md`; slack-gate's
 `@dynamicagents/gates-core` is a `peerDependency` held inside one minor, because
 a channel contract change is a gates-core minor. The deploying gate
 installs one copy and every channel shares it: two copies would each keep their
-own installed gate, so code reading the other copy would find none installed. [`test/gates-core.spec.ts`](test/gates-core.spec.ts) asserts the contract
-version as a literal, so a gates-core that moved to another contract fails here
-until the channel is updated and the range widened.
+own installed gate, so code reading the other copy would find none installed. The adapter states the contract
+version it is written against as a literal (`contractVersion` in
+[`src/slack/channel.ts`](src/slack/channel.ts)), which is what core's startup
+check reads, and [`test/gates-core.spec.ts`](test/gates-core.spec.ts) asserts
+both it and the installed core's, so a gates-core that moved to another contract
+fails here until the channel is updated and the range widened.
 
 The `devDependency` is what this repository builds and tests against. Release
 gates-core first: a version here whose peer range admits a gates-core that is
