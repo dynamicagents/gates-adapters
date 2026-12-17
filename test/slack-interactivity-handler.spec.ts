@@ -22,7 +22,7 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import {
   createHitlForm,
-  setHitlFormMessageTs,
+  setHitlFormPromptMessageId,
   getHitlForm,
   cancelHitlFormsByToken
 } from "@dynamicagents/gates-core/storage";
@@ -304,8 +304,9 @@ async function seedParkedRequest(
     taskId: "task-1",
     agentName: "remoteagent",
     channelId: "C1",
-    messageTs: "1700.1",
-    replyThreadTs: "1700.1",
+    messageId: "1700.1",
+    replyThreadId: "1700.1",
+    threadKey: "1700.1",
     eventId: "Ev1",
     startedBy: "U1",
     contextId: "ctx-1"
@@ -318,12 +319,12 @@ async function seedParkedRequest(
     contextId: "reply",
     agentName: "remoteagent",
     channelId: "C1",
-    threadTs: "1700.1",
+    replyThreadId: "1700.1",
     request,
     deadlineAt: Math.floor(Date.now() / 1000) + 600
   });
   // Simulate the prompt having been posted, so the answered-state update targets it.
-  await setHitlFormMessageTs(requestId, "1700.9");
+  await setHitlFormPromptMessageId(requestId, "1700.9");
 }
 
 beforeEach(async () => {

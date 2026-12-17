@@ -514,7 +514,7 @@ describe("MessageWorkflow — remote custom agents", () => {
     }
   });
 
-  it("records the reply's thread from the message, whatever the scope", async () => {
+  it("records the reply's thread and the thread key from the message, whatever the scope", async () => {
     // The widest scope: one context for the agent, but its replies still go
     // where each message was.
     await updateAgent(AGENT_NAME, { contextScope: "agent" });
@@ -533,11 +533,14 @@ describe("MessageWorkflow — remote custom agents", () => {
       // A top-level message replies at channel level...
       const opened = await getAgentTaskByToken(await tokenFor(first.eventId));
       expect(opened?.contextId).toBe(context);
-      expect(opened?.replyThreadTs).toBeNull();
-      // ...and a message in a thread replies in that thread.
+      expect(opened?.replyThreadId).toBeNull();
+      // ...and is keyed by itself, which is the thread a reply to it is in.
+      expect(opened?.threadKey).toBe(first.ts);
+      // A message in a thread replies in that thread, and is keyed by it.
       const threaded = await getAgentTaskByToken(await tokenFor(reply.eventId));
       expect(threaded?.contextId).toBe(context);
-      expect(threaded?.replyThreadTs).toBe(first.ts);
+      expect(threaded?.replyThreadId).toBe(first.ts);
+      expect(threaded?.threadKey).toBe(first.ts);
     } finally {
       await introspector.dispose();
     }

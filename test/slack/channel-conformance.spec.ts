@@ -175,8 +175,9 @@ describe("Slack channel: human-in-the-loop prompts", () => {
       taskId: "task-1",
       agentName: "asker",
       channelId: "C1",
-      messageTs: "1700.1",
-      replyThreadTs: "1700.1",
+      messageId: "1700.1",
+      replyThreadId: "1700.1",
+      threadKey: "1700.1",
       eventId: "Ev-hitl",
       startedBy: "U0STARTER",
 
@@ -213,7 +214,7 @@ describe("Slack channel: human-in-the-loop prompts", () => {
 
     // The labels as stored, which is what the form's modal renders.
     const stored = await getHitlForm("req-1");
-    expect(stored?.slackMessageTs).toBe("1700.5");
+    expect(stored?.promptMessageId).toBe("1700.5");
     const modal = JSON.stringify(formView(stored!.requestJson));
     expect(modal).toContain("channel yes");
     expect(modal).not.toContain("<!channel>");
@@ -317,8 +318,9 @@ describe("Slack channel: the task ledger reaches the ReactionWorkflow", () => {
       taskId: "task-1",
       agentName: "asker",
       channelId: "C1",
-      messageTs: "1700.1",
-      replyThreadTs: null,
+      messageId: "1700.1",
+      replyThreadId: null,
+      threadKey: "1700.1",
       eventId: "Ev-fresh",
       startedBy: "U1",
 

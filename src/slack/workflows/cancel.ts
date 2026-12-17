@@ -2,7 +2,10 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { SlackEnv } from "../env.js";
 import type { CancelWorkflowParams } from "../types.js";
-import { getPendingAgentTasksByChannelAndTs } from "@dynamicagents/gates-core/storage";
+import {
+  getPendingAgentTasksByMessage,
+  type AgentTaskRow
+} from "@dynamicagents/gates-core/storage";
 import { postReply } from "../wrappers/slack.js";
 import {
   cancelTaskRow,
@@ -10,6 +13,16 @@ import {
   type CancelRowResult
 } from "@dynamicagents/gates-core/dispatch";
 import { cancelNotHonoredText } from "./message-helpers.js";
+
+/**
+ * The thread a task row cached by `resolve-tasks` replies in. That step's
+ * output is whole rows, and an instance in flight across the deploy that named
+ * the property `replyThreadId` replays one cached with `replyThreadTs`.
+ */
+function replyThreadOf(row: AgentTaskRow): string | null {
+  const cached: AgentTaskRow & { replyThreadTs?: string | null } = row;
+  return row.replyThreadId ?? cached.replyThreadTs ?? null;
+}
 
 /**
  * Durable workflow for a 🛑 stop reaction. One instance per reaction `event_id`.
@@ -30,7 +43,7 @@ export class CancelWorkflow extends WorkflowEntrypoint<
     const p = event.payload;
     try {
       const rows = await step.do("resolve-tasks", () =>
-        getPendingAgentTasksByChannelAndTs(p.channelId, p.ts)
+        getPendingAgentTasksByMessage(p.channelId, p.ts)
       );
       if (rows.length === 0) return; // nothing in flight for this message
 
@@ -44,7 +57,7 @@ export class CancelWorkflow extends WorkflowEntrypoint<
       }
 
       await step.do("finalize", async () => {
-        const threadTs = rows[0].replyThreadTs;
+        const threadTs = replyThreadOf(rows[0]);
         const stopped = results.filter((r) => r.kind === "stopped");
         // `unsupported` and `error` both mean the agent may run on to completion,
         // so the user hears the same thing for either — its reply is discarded

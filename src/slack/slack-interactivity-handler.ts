@@ -178,7 +178,7 @@ async function answerHitl(
   // call has no timeout of its own and a hung one must not strand the answer.
   const sending = clickedBlocks
     ? async (claimed: HitlFormRow) => {
-        const ts = claimed.slackMessageTs;
+        const ts = claimed.promptMessageId;
         if (!ts) return;
         const noteLabel = noteLabelOf(claimed);
         await updateBlocks({
@@ -205,7 +205,7 @@ async function answerHitl(
       await postEphemeral({
         channelId: outcome.form.channelId,
         userId: input.answeredBy,
-        threadTs: outcome.form.threadTs,
+        threadTs: outcome.form.replyThreadId,
         text: alreadyResolvedText(outcome.form)
       });
     }
@@ -213,7 +213,7 @@ async function answerHitl(
   }
 
   if (outcome.kind === "reopened") {
-    const blocks = outcome.form.slackMessageTs ? clickedBlocks : undefined;
+    const blocks = outcome.form.promptMessageId ? clickedBlocks : undefined;
     await offerAnswerAgain(
       outcome.form,
       input,
@@ -237,11 +237,11 @@ async function offerAnswerAgain(
   noteLabel: string,
   blocks: readonly unknown[] | undefined
 ): Promise<void> {
-  if (row.slackMessageTs && blocks) {
+  if (row.promptMessageId && blocks) {
     try {
       await updateBlocks({
         channelId: row.channelId,
-        ts: row.slackMessageTs,
+        ts: row.promptMessageId,
         blocks: reopenedBlocks(
           blocks,
           `⚠️ <@${input.answeredBy}>'s answer (*${noteLabel}*) didn't reach *${row.agentName}* — please answer again.`
@@ -264,7 +264,7 @@ async function offerAnswerAgain(
     await postEphemeral({
       channelId: row.channelId,
       userId: input.answeredBy,
-      threadTs: row.threadTs,
+      threadTs: row.replyThreadId,
       text: typed
         ? `⚠️ Your answer ${failed} What you wrote:\n${clip(answersText(row.requestJson, input.answers), MAX_RETURNED_ANSWER_CHARS)}`
         : `⚠️ Your answer (*${noteLabel}*) ${failed}`
@@ -282,7 +282,7 @@ async function tellClosed(row: HitlFormRow, userId: string): Promise<void> {
   await postEphemeral({
     channelId: row.channelId,
     userId,
-    threadTs: row.threadTs,
+    threadTs: row.replyThreadId,
     text: alreadyResolvedText(row)
   });
 }

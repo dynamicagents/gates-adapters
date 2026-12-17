@@ -9,6 +9,7 @@ import {
   startedBy,
   ensureStopReaction,
   taskContextId,
+  threadKeyOf,
   type AgentPlan
 } from "../../src/slack/workflows/message-helpers.js";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
@@ -115,6 +116,24 @@ describe("replyThreadTs", () => {
     expect(
       replyThreadTs(makeParams({ ts: "1700.5", threadTs: "1699.0" }))
     ).toBe("1699.0");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// threadKeyOf
+// ---------------------------------------------------------------------------
+
+// What a task is recorded with, and what a later message is matched against to
+// join it: the thread a reply was in, or the message itself.
+describe("threadKeyOf", () => {
+  it.each([
+    ["a top-level message whose threadTs is its own ts", "1700.1", "1700.1"],
+    ["a top-level message with no threadTs", "1700.1", ""],
+    ["a reply in a thread", "1700.5", "1699.0"]
+  ])("keys %s by its thread, else itself", (_what, ts, threadTs) => {
+    const p = makeParams({ ts, threadTs });
+    expect(threadKeyOf(p)).toBe(replyThreadTs(p) ?? ts);
+    expect(threadKeyOf(p)).toBe(threadTs || ts);
   });
 });
 
@@ -244,8 +263,9 @@ describe("dispatchMessage", () => {
       taskId: null,
       agentName: "blocked-agent",
       channelId: "C1",
-      messageTs: "1700.1",
-      replyThreadTs: null,
+      messageId: "1700.1",
+      replyThreadId: null,
+      threadKey: "1700.1",
       eventId: "Ev1",
       startedBy: "U1",
       contextId: "agent=remote%3Ablocked-agent&channel=C1"
@@ -347,8 +367,9 @@ describe("collectIfEventDrained (fan-out drain)", () => {
       taskId: "task-1",
       agentName: "wf-agent",
       channelId: "C1",
-      messageTs: "1700.1",
-      replyThreadTs: null,
+      messageId: "1700.1",
+      replyThreadId: null,
+      threadKey: "1700.1",
       eventId: "EvDrain",
       startedBy: "U1",
       contextId: "ctx-1"

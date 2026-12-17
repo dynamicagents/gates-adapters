@@ -214,8 +214,9 @@ async function seedPendingTask(
     taskId: "task-1",
     agentName: token,
     channelId: "C1",
-    messageTs: "1700.1",
-    replyThreadTs: null,
+    messageId: "1700.1",
+    replyThreadId: null,
+    threadKey: "1700.1",
     eventId,
     startedBy: "U1",
     contextId: "ctx-1"

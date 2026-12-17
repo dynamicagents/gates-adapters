@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { introspectWorkflow } from "cloudflare:test";
+import { testEnv as env } from "../helpers/env.js";
 import { AgentCard, Task, TaskState } from "@a2a-js/sdk";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
@@ -13,7 +15,7 @@ import {
 import {
   createHitlForm,
   getHitlForm,
-  setHitlFormMessageTs
+  setHitlFormPromptMessageId
 } from "@dynamicagents/gates-core/storage";
 import { cancelTaskRow } from "@dynamicagents/gates-core/dispatch";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
@@ -101,8 +103,9 @@ async function seedTask(token: string, taskId: string | null): Promise<void> {
     taskId,
     agentName: "remoteagent",
     channelId: "C1",
-    messageTs: "1700.1",
-    replyThreadTs: null,
+    messageId: "1700.1",
+    replyThreadId: null,
+    threadKey: "1700.1",
     eventId: "Ev1",
     startedBy: "U1",
     contextId: "ctx-1"
@@ -137,11 +140,11 @@ describe("cancelTaskRow", () => {
       contextId: "C1:T1",
       agentName: "remoteagent",
       channelId: "C1",
-      threadTs: null,
+      replyThreadId: null,
       request: choiceForm("req-stop"),
       deadlineAt: Math.floor(Date.now() / 1000) + 600
     });
-    await setHitlFormMessageTs("req-stop", "1700.5");
+    await setHitlFormPromptMessageId("req-stop", "1700.5");
     await suspendForInput("t7");
     const row = await getAgentTaskByToken("t7");
 
@@ -245,5 +248,82 @@ describe("cancelTaskRow", () => {
     // since the actor is not a column.
     expect(res).toEqual({ agentName: "remoteagent", kind: "stopped" });
     expect((await getAgentTaskByToken("t6"))?.status).toBe("canceled");
+  });
+});
+
+describe("CancelWorkflow replay", () => {
+  /** Answer every Slack call, keeping what `chat.postMessage` was sent. */
+  function captureSlackPosts(): URLSearchParams[] {
+    const posts: URLSearchParams[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request =
+          input instanceof Request ? input : new Request(input, init);
+        if (request.url.includes("chat.postMessage")) {
+          posts.push(new URLSearchParams(await request.text()));
+        }
+        return Response.json({ ok: true, ts: "1700.9" });
+      })
+    );
+    return posts;
+  }
+
+  it("confirms in the thread of a row cached before the property was renamed", async () => {
+    const posts = captureSlackPosts();
+    await createAgentTask({
+      token: "tok-replay",
+      taskId: null,
+      agentName: "remoteagent",
+      channelId: "C1",
+      messageId: "1700.2",
+      replyThreadId: "1700.1",
+      threadKey: "1700.1",
+      eventId: "Ev-trigger",
+      startedBy: "U1",
+      contextId: "ctx-1"
+    });
+    // A task row as `resolve-tasks` cached it while the thread to reply in was
+    // `replyThreadTs` and the trigger message `messageTs`.
+    const cached = {
+      token: "tok-replay",
+      taskId: null,
+      agentName: "remoteagent",
+      channelId: "C1",
+      messageTs: "1700.2",
+      replyThreadTs: "1700.1",
+      eventId: "Ev-trigger",
+      startedBy: "U1",
+      contextId: "ctx-1",
+      status: "pending",
+      cancelRequested: 0,
+      lastError: null,
+      receivedMessageIds: null,
+      createdAt: 1_700_000_000,
+      completedAt: null
+    };
+    const introspector = await introspectWorkflow(env.CANCEL_WORKFLOW);
+    try {
+      await introspector.modifyAll(async (m) => {
+        await m.mockStepResult({ name: "resolve-tasks" }, [cached]);
+      });
+      await env.CANCEL_WORKFLOW.create({
+        id: "Ev-cancel-replay",
+        params: {
+          eventId: "Ev-cancel-replay",
+          channelId: "C1",
+          ts: "1700.2",
+          userId: "U1",
+          teamId: "T1"
+        }
+      });
+      const [instance] = await introspector.get();
+      await instance.waitForStatus("complete");
+
+      const stopped = posts.find((p) => p.get("text") === "🛑 Stopped.");
+      expect(stopped?.get("thread_ts")).toBe("1700.1");
+    } finally {
+      await introspector.dispose();
+    }
   });
 });

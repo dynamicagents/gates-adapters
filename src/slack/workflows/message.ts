@@ -30,7 +30,8 @@ import {
   handleUnreachable,
   joinMessage,
   openTasksFor,
-  taskContextId
+  taskContextId,
+  threadKeyOf
 } from "./message-helpers.js";
 
 /**
@@ -261,8 +262,9 @@ export class MessageWorkflow extends WorkflowEntrypoint<
             taskId: null,
             agentName: plan.agent.name,
             channelId: p.channelId,
-            messageTs: p.ts,
-            replyThreadTs: threadTs,
+            messageId: p.ts,
+            replyThreadId: threadTs,
+            threadKey: threadKeyOf(p),
             eventId: p.eventId,
             // Who an approval this task later raises should mention, if anyone.
             startedBy: startedBy(p),

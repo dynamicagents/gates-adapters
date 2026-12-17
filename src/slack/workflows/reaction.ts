@@ -142,7 +142,7 @@ async function surfaceRejectedDeliveries(eventId: string): Promise<void> {
         // App branding (null) — this is a gate error notice, not an agent reply.
         await postReply(
           row.channelId,
-          row.replyThreadTs,
+          row.replyThreadId,
           rejectedDeliveryText(row.agentName, row.lastError),
           null,
           null
@@ -276,7 +276,7 @@ async function cancelPendingTasks(
         // stop" look identical from the thread, since either way no reply lands.
         await postReply(
           row.channelId,
-          row.replyThreadTs,
+          row.replyThreadId,
           taskTimedOutText(agentName, deadlineSeconds),
           null,
           null

@@ -479,8 +479,9 @@ describe("reaction workflow", () => {
         taskId: "task-open",
         agentName: "wf-c1",
         channelId: "C1",
-        messageTs: THREAD,
-        replyThreadTs: THREAD,
+        messageId: THREAD,
+        replyThreadId: THREAD,
+        threadKey: THREAD,
         eventId: "EvOpen",
         startedBy: "U1",
         contextId: "ctx-1"
