@@ -11,6 +11,7 @@ import {
   type AgentTaskRow
 } from "@dynamicagents/gates-core/storage";
 import {
+  BuiltinUnavailableError,
   buildDispatchId,
   cancelAndReconcile,
   collectIfEventDrained,
@@ -253,10 +254,30 @@ export class MessageWorkflow extends WorkflowEntrypoint<
       // Record every fan-out row up front (before any dispatch) so a fast
       // terminal callback can't observe an incomplete sibling set and drain the
       // 🛑 early. Deterministic tokens keep this idempotent under step retries.
+      //
+      // A built-in nothing serves here has no context to record: a gate that
+      // hosts none, or targets resolved before the admin channel or the
+      // built-ins changed. That is one agent's failure, and a final one, so it
+      // gets no row and the others are still recorded: its own dispatch step
+      // finds no row, meets the same error and says so in the thread. Its token
+      // is returned all the same, so the list lines up with the plans.
       const tokens = await step.do("record-tasks", async () => {
         const out: string[] = [];
         for (const plan of plans) {
           const token = await buildDispatchId(p.eventId, plan.agent);
+          out.push(token);
+          let contextId: string;
+          try {
+            // Decided here, once: the dispatch and every join send this.
+            contextId = await taskContextId(p, plan);
+          } catch (err) {
+            if (!(err instanceof BuiltinUnavailableError)) throw err;
+            console.error("[message] no task recorded for a built-in agent", {
+              agent: plan.agent.name,
+              err: err.message
+            });
+            continue;
+          }
           await createAgentTask({
             token,
             taskId: null,
@@ -268,10 +289,8 @@ export class MessageWorkflow extends WorkflowEntrypoint<
             eventId: p.eventId,
             // Who an approval this task later raises should mention, if anyone.
             startedBy: startedBy(p),
-            // Decided here, once: the dispatch and every join send this.
-            contextId: await taskContextId(p, plan)
+            contextId
           });
-          out.push(token);
         }
         return out;
       });

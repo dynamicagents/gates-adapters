@@ -178,11 +178,17 @@ export async function dispatchMessage(
   plan: AgentPlan,
   token: string
 ): Promise<DispatchResult> {
-  // The `contextId` goes out as `record-tasks` stored it on the task's row, so
-  // the row and the agent agree on it by construction.
-  const row = await getAgentTaskByToken(token);
-  if (!row) throw new Error(`BUG: no task row recorded for ${token}`);
   try {
+    // The `contextId` goes out as `record-tasks` stored it on the task's row,
+    // so the row and the agent agree on it by construction.
+    const row = await getAgentTaskByToken(token);
+    if (!row) {
+      // `record-tasks` records none for a built-in nothing serves here.
+      // Building its context again raises that error where it is handled as
+      // this one agent's; anything else is a row that should exist.
+      await taskContextId(p, plan);
+      throw new Error(`BUG: no task row recorded for ${token}`);
+    }
     return await dispatchToAgent(
       plan.agent,
       payloadFor(p, plan),

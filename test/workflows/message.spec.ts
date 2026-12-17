@@ -10,7 +10,7 @@ import {
 import { AGENT_UNREACHABLE_BASE_TEXT } from "../../src/slack/workflows/message-helpers.js";
 import { STOP_REACTION } from "../../src/slack/workflows/reaction.js";
 import { buildDispatchId } from "@dynamicagents/gates-core/dispatch";
-import { _resetIssuerCacheForTest } from "../helpers/gate.js";
+import { _resetIssuerCacheForTest, installSlackGate } from "../helpers/gate.js";
 import {
   setAllowedRemoteAgentDomains,
   setPublicUrl
@@ -622,6 +622,74 @@ describe("MessageWorkflow — remote custom agents", () => {
     } finally {
       await introspector.dispose();
     }
+  });
+
+  describe("a built-in nothing can serve, in the same fan-out", () => {
+    // The seeded `admin` row, attached to the channel like any agent, which
+    // puts it in the route beside the remote one.
+    beforeEach(async () => {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO agent_channels (channel_id, agent_name)
+         VALUES ('${REMOTE_CHANNEL}', 'admin')`
+      ).run();
+    });
+
+    async function adminToken(eventId: string): Promise<string> {
+      return buildDispatchId(eventId, { name: "admin", kind: "local" });
+    }
+
+    /** The notices telling the thread the admin could not be reached. */
+    function notHosted(posts: PostCall[]): PostCall[] {
+      return posts.filter(
+        (m) =>
+          m.text.includes("admin") &&
+          m.text.includes("this gate does not host it")
+      );
+    }
+
+    /** Send one message and return what the fan-out left behind. */
+    async function fanOut() {
+      const slackPosts: PostCall[] = [];
+      const remotePosts = { count: 0 };
+      stubFetch({ remoteMode: "accepted", slackPosts, remotePosts });
+      const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+      try {
+        const { body, eventId } = makeChannelMessageRequest(REMOTE_CHANNEL);
+        expect((await trigger(body)).status).toBe(200);
+        const [instance] = await introspector.get();
+        await instance.waitForStatus("complete");
+        return { slackPosts, remotePosts, eventId };
+      } finally {
+        await introspector.dispose();
+      }
+    }
+
+    it("still dispatches the others on a gate that hosts no built-ins", async () => {
+      installSlackGate({ builtins: null });
+      const { slackPosts, remotePosts, eventId } = await fanOut();
+
+      // The remote agent got its task, on a row recorded before the dispatch.
+      expect(remotePosts.count).toBe(1);
+      expect((await getAgentTaskByToken(await tokenFor(eventId)))?.taskId).toBe(
+        "task-remote-1"
+      );
+      // The built-in got no row, and the thread is told once, without retries.
+      expect(await getAgentTaskByToken(await adminToken(eventId))).toBeNull();
+      expect(notHosted(slackPosts)).toHaveLength(1);
+    });
+
+    it("still dispatches the others when the admin is outside its channel", async () => {
+      // Built-ins are hosted, but the admin has an identity only in the admin
+      // channel, which this one is not.
+      const { slackPosts, remotePosts, eventId } = await fanOut();
+
+      expect(remotePosts.count).toBe(1);
+      expect((await getAgentTaskByToken(await tokenFor(eventId)))?.taskId).toBe(
+        "task-remote-1"
+      );
+      expect(await getAgentTaskByToken(await adminToken(eventId))).toBeNull();
+      expect(notHosted(slackPosts)).toHaveLength(1);
+    });
   });
 
   it("collect-reaction fires when all dispatches end in non-accepted (error_reply)", async () => {
