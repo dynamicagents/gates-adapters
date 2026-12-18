@@ -1,12 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
 
-  // Test-only. `@dynamicagents/gates-plugins` is a library and never deploys:
+  // Test-only. `@dynamicagents/gates-channels` is a library and never deploys:
   // this config exists so `@cloudflare/vitest-plugin` has a Worker to bind and
   // `wrangler types` has a compatibility date to generate runtime types from.
   // It is outside the published tarball (`files` in `package.json`); the
   // deploying gate brings its own.
-  "name": "gates-plugins-test",
+  "name": "gates-channels-test",
   "main": "test/worker.ts",
   // The deploying gate's date, so the specs run on the runtime a channel
   // actually ships into.
@@ -19,7 +19,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "gates-plugins-test",
+      "database_name": "gates-channels-test",
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],

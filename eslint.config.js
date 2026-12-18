@@ -26,19 +26,19 @@ export default tseslint.config(
             {
               name: "@dynamicagents/agents-core",
               message:
-                "A channel plugin does not host agents: the built-ins live in the deploying gate."
+                "A channel does not host agents: the built-ins live in the deploying gate."
             },
             {
               name: "@dynamicagents/core",
               message:
-                "A channel plugin does not host agents: the built-ins live in the deploying gate."
+                "A channel does not host agents: the built-ins live in the deploying gate."
             }
           ],
           patterns: [
             {
               group: ["@dynamicagents/agents-core/*", "@dynamicagents/core/*"],
               message:
-                "A channel plugin does not host agents: the built-ins live in the deploying gate."
+                "A channel does not host agents: the built-ins live in the deploying gate."
             }
           ]
         }

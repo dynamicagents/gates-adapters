@@ -1,7 +1,8 @@
-# AGENTS.md: working in `@dynamicagents/gates-plugins`
+# AGENTS.md: working in `@dynamicagents/gates-channels`
 
-Channel plugins for a gate built on `@dynamicagents/gates-core`, one subpath per
-channel. The only channel is Slack, under `./slack`. [`README.md`](README.md)
+The channels a gate built on `@dynamicagents/gates-core` implements, one
+subpath per channel. A gate implements exactly one. The only channel is Slack,
+under `./slack`. [`README.md`](README.md)
 covers how a deploying gate installs it. This file holds the rules for
 changing it.
 

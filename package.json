@@ -1,24 +1,24 @@
 {
-  "name": "@dynamicagents/gates-plugins",
+  "name": "@dynamicagents/gates-channels",
   "version": "0.1.0",
-  "description": "Channel plugins for a Dynamic Agents gate built on @dynamicagents/gates-core. One subpath per channel, so a bundle grows only with what it imports.",
+  "description": "The channels a Dynamic Agents gate implements, one subpath each, on @dynamicagents/gates-core. A gate implements exactly one.",
   "keywords": [
     "a2a",
     "ai-agents",
     "cloudflare-workers",
     "gate",
     "slack",
-    "plugins"
+    "channels"
   ],
   "license": "Apache-2.0",
   "author": "Dynamic Agents",
-  "homepage": "https://github.com/dynamicagents/gates-plugins#readme",
+  "homepage": "https://github.com/dynamicagents/gates-channels#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dynamicagents/gates-plugins.git"
+    "url": "git+https://github.com/dynamicagents/gates-channels.git"
   },
   "bugs": {
-    "url": "https://github.com/dynamicagents/gates-plugins/issues"
+    "url": "https://github.com/dynamicagents/gates-channels/issues"
   },
   "type": "module",
   "sideEffects": false,

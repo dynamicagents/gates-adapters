@@ -1,8 +1,8 @@
-# @dynamicagents/gates-plugins
+# @dynamicagents/gates-channels
 
-Channel plugins for a Dynamic Agents gate built on
-`@dynamicagents/gates-core`. Each channel is its own subpath, so a gate's bundle
-holds only the channel it imports. There is no root export.
+The channels a Dynamic Agents gate built on `@dynamicagents/gates-core`
+implements. A gate implements exactly one, and each channel is its own subpath,
+so a gate's bundle holds only that channel. There is no root export.
 
 | subpath   | channel |
 | --------- | ------- |
@@ -12,7 +12,7 @@ holds only the channel it imports. There is no root export.
 installs it once, and every channel shares that copy.
 
 ```bash
-npm install @dynamicagents/gates-core @dynamicagents/gates-plugins
+npm install @dynamicagents/gates-core @dynamicagents/gates-channels
 ```
 
 ## Slack
@@ -23,7 +23,7 @@ so Workflow and Durable Object isolates that load the same module install it
 too:
 
 ```ts
-import { createSlackGate } from "@dynamicagents/gates-plugins/slack";
+import { createSlackGate } from "@dynamicagents/gates-channels/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
 const gate = createSlackGate<Env>({
@@ -46,7 +46,7 @@ export {
   MessageWorkflow,
   ReactionWorkflow,
   ReconcileWorkflow
-} from "@dynamicagents/gates-plugins/slack";
+} from "@dynamicagents/gates-channels/slack";
 
 export default {
   fetch: gate.fetch,

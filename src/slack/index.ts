@@ -1,5 +1,5 @@
 /**
- * `@dynamicagents/gates-plugins/slack`: the Slack channel for a gate built on
+ * `@dynamicagents/gates-channels/slack`: the Slack channel for a gate built on
  * `@dynamicagents/gates-core`. A deploying gate calls
  * {@link createSlackGate} at the top level of its entry module and re-exports
  * the Workflow classes it returns; the rest is what that gate's own code
