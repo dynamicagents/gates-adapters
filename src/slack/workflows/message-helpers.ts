@@ -111,7 +111,7 @@ export function feedText(p: MessageWorkflowParams): string {
 /**
  * Who to mention if a task from this turn later stops to ask a person something
  * — an approval to decide or words to answer — recorded on the task row at
- * dispatch (`agent_tasks.started_by`).
+ * dispatch (`AgentTaskRow.startedBy`).
  *
  * A plain turn was sent by somebody, so the work is theirs and so is the
  * question, and `p.userId` is that person: the classifier ignores a message
@@ -244,7 +244,7 @@ const ACCEPT_POLL_MS = 500;
 /**
  * The `contextId` a task this message starts for `plan`'s agent is given, from
  * the agent's scope. `record-tasks` stores it on the task's row, and from then
- * on the row is what decides it (see `agent_tasks.context_id`).
+ * on the row is what decides it (see `AgentTaskRow.contextId`).
  */
 export async function taskContextId(
   p: MessageWorkflowParams,
@@ -366,8 +366,8 @@ function payloadFor(
   // and the tenants it may name are the built-ins the installed channel declares.
   let metadata: DispatchMetadata;
   const local = plan.agent.kind === "local";
-  const builtins = channel().builtins?.names ?? [];
-  if (local && builtins.includes(plan.agent.tenantId)) {
+  const builtins = channel().builtins?.agents ?? [];
+  if (local && builtins.some(({ name }) => name === plan.agent.tenantId)) {
     metadata = { agentKind: "local", tenant: plan.agent.tenantId };
   } else {
     metadata = { agentKind: "remote", tenant: plan.agent.tenantId };

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
 import { CHANNEL_CONTRACT_VERSION } from "@dynamicagents/gates-core";
 import { channel } from "@dynamicagents/gates-core/worker";
@@ -23,7 +24,6 @@ import { REACTION_SYNC_EVENT } from "./workflows/reaction-helpers.js";
 import { makeSnapshot } from "../../test/helpers/a2a.js";
 import { testEnv as env } from "../../test/helpers/env.js";
 import { choiceForm } from "../../test/helpers/hitl.js";
-import { useStorageReset } from "../../test/helpers/storage.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
 useStorageReset();

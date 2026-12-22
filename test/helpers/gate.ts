@@ -14,13 +14,24 @@ import type { SlackEnv } from "../../src/slack/env.js";
  * never imports.
  */
 export function fakeBuiltins(
-  given: Partial<Omit<ChannelBuiltins<SlackEnv>, "names">> = {}
+  given: Partial<Omit<ChannelBuiltins<SlackEnv>, "agents">> = {}
 ): ChannelBuiltins<SlackEnv> {
   const missing = (method: string) => () => {
     throw new Error(`fakeBuiltins: ${method} was not given to this spec`);
   };
   return {
-    names: ["admin", "onboarding"],
+    agents: [
+      {
+        name: "admin",
+        displayName: "Agents Admin",
+        notifyOn: "channel_messages"
+      },
+      {
+        name: "onboarding",
+        displayName: "Onboarding Agent",
+        notifyOn: "mention"
+      }
+    ],
     identityFor: given.identityFor ?? missing("identityFor"),
     endpoint: given.endpoint ?? missing("endpoint"),
     transport: given.transport ?? missing("transport"),

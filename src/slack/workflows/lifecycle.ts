@@ -65,7 +65,7 @@ export async function handleMemberLeft(
 
 /**
  * Durable, retriable handler for non-agent lifecycle events. The gate
- * triggers one instance per Slack `event_id`. Writes the D1 registry (users and
+ * triggers one instance per Slack `event_id`. Writes the Slack directory (users and
  * their admin standing); reconcile (cron) is the convergence backstop.
  */
 export class LifecycleWorkflow extends WorkflowEntrypoint<
@@ -78,7 +78,7 @@ export class LifecycleWorkflow extends WorkflowEntrypoint<
     // Wrap the whole run so a failing step surfaces with detail. Without this,
     // a step whose retries are exhausted bubbles up as Cloudflare's opaque
     // "workflow" exception log (just the workflow name, no cause). The Slack
-    // calls inside the steps (getBotUserId) and the D1 writes throw on transient
+    // calls inside the steps (getBotUserId) and the storage writes throw on transient
     // errors that are otherwise invisible. We log the real cause, then rethrow
     // to preserve retry/backoff.
     try {

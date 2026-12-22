@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  registrySql,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../test/helpers/env.js";
 import {
   handleSlackEvent,
@@ -19,7 +23,6 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
-import { useStorageReset } from "../../test/helpers/storage.js";
 
 useStorageReset();
 
@@ -72,12 +75,12 @@ function spyDedupingWorkflow(binding: Parameters<typeof spyWorkflow>[0]) {
 // A channel_messages agent on C1 so the handler's target gate resolves ≥1 agent
 // and still fires the message/reaction workflows (app_mention, edits, plain msgs).
 beforeEach(async () => {
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('wf-c1', 'remote', 1, 'channel_messages', 'https://example.com/wf-c1', 'main', 3600, 'channel')"
-  ).run();
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'wf-c1')"
-  ).run();
+  await registrySql(
+    "INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('wf-c1', 'remote', 1, 'channel_messages', 'https://example.com/wf-c1', 'main', 3600, 'channel')"
+  );
+  await registrySql(
+    "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C1', 'wf-c1')"
+  );
 });
 
 async function post(body: string, headers?: Record<string, string>) {
@@ -229,19 +232,19 @@ describe("fan-out limit", () => {
   // different set than the one asserted below.
   beforeEach(async () => {
     const reversed = [...seeded].reverse();
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ${reversed
+    await registrySql(
+      `INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ${reversed
         .map(
           (name) =>
             `('${name}','remote',1,'channel_messages','https://example.com/${name}','main',3600,'channel')`
         )
         .join(",")}`
-    ).run();
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ${reversed
+    );
+    await registrySql(
+      `INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ${reversed
         .map((name) => `('C_WIDE','${name}')`)
         .join(",")}`
-    ).run();
+    );
   });
 
   const wideMessage = (eventId: string) =>
@@ -506,15 +509,15 @@ describe("reaction workflow", () => {
       const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
       const adds = captureAddReactions();
       // The open-task lookup throws; the workflow decides for good.
-      await env.DB.prepare(
-        "ALTER TABLE agent_tasks RENAME TO agent_tasks_away"
-      ).run();
+      await registrySql(
+        "ALTER TABLE da_agent_tasks RENAME TO agent_tasks_away"
+      );
       try {
         expect((await post(threadReply("EvLookup"))).status).toBe(200);
       } finally {
-        await env.DB.prepare(
-          "ALTER TABLE agent_tasks_away RENAME TO agent_tasks"
-        ).run();
+        await registrySql(
+          "ALTER TABLE agent_tasks_away RENAME TO da_agent_tasks"
+        );
       }
 
       expect(adds).toHaveLength(1);
@@ -930,12 +933,12 @@ describe("lifecycle events", () => {
 
   it("wakes a mention-only agent when its name appears in prevText of a message_deleted", async () => {
     // Register a mention-only agent named "del-agent" on channel C1.
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('del-agent', 'remote', 1, 'mention', 'https://example.com/del-agent', 'main', 3600, 'channel')"
-    ).run();
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'del-agent')"
-    ).run();
+    await registrySql(
+      "INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('del-agent', 'remote', 1, 'mention', 'https://example.com/del-agent', 'main', 3600, 'channel')"
+    );
+    await registrySql(
+      "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C1', 'del-agent')"
+    );
 
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
@@ -966,18 +969,18 @@ describe("lifecycle events", () => {
 
   it("does not wake a mention-only agent when its name appears in neither text nor prevText of a message_deleted", async () => {
     // Register a mention-only agent named "quiet-agent" on channel C1.
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('quiet-agent', 'remote', 1, 'mention', 'https://example.com/quiet-agent', 'main', 3600, 'channel')"
-    ).run();
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C1', 'quiet-agent')"
-    ).run();
+    await registrySql(
+      "INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('quiet-agent', 'remote', 1, 'mention', 'https://example.com/quiet-agent', 'main', 3600, 'channel')"
+    );
+    await registrySql(
+      "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C1', 'quiet-agent')"
+    );
 
     // Use a separate channel with only the mention-only agent (no channel_messages
     // agent) so the no-targets path is exercised cleanly.
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO agent_channels (channel_id, agent_name) VALUES ('C_QUIET', 'quiet-agent')"
-    ).run();
+    await registrySql(
+      "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C_QUIET', 'quiet-agent')"
+    );
 
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
@@ -1217,7 +1220,7 @@ describe("team guard", () => {
   beforeEach(() => spyWorkflow("MESSAGE_WORKFLOW"));
 
   afterEach(() => {
-    // D1 is reset before each test (`useStorageReset()` above); only the
+    // Storage is reset before each test (`useStorageReset()` above); only the
     // isolate-level memo needs manual clearing.
     _resetAnchorCacheForTest();
   });

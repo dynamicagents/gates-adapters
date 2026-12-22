@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import {
   createExecutionContext,
   waitOnExecutionContext
@@ -54,7 +55,6 @@ import {
   blocksText,
   messageViolations
 } from "../../test/helpers/slack-limits.js";
-import { useStorageReset } from "../../test/helpers/storage.js";
 
 useStorageReset();
 

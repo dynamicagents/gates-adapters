@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   anchorTeamId,
@@ -19,7 +20,6 @@ import {
   SystemConfigKeys
 } from "../../../test/helpers/app-configs.js";
 import { _resetBotInfoCacheForTest } from "../wrappers/slack.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 
@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("anchorTeamId", () => {
   beforeEach(() => {
-    // D1 is reset before each test (`useStorageReset()` above); only the
+    // Storage is reset before each test (`useStorageReset()` above); only the
     // isolate-level bot-info cache needs manual clearing.
     _resetBotInfoCacheForTest();
   });

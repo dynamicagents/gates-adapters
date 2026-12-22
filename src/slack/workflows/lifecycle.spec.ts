@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import {
   handleTeamJoin,
   handleMemberJoined,
@@ -7,7 +8,6 @@ import {
 import { getSlackUser } from "../db/models/users.js";
 import { setAdminChannelId } from "../../../test/helpers/app-configs.js";
 import type { LifecycleWorkflowParams } from "../types.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

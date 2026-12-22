@@ -2,8 +2,8 @@
  * `@dynamicagents/gates-channels/slack`: the Slack channel for a gate built on
  * `@dynamicagents/gates-core`. A deploying gate calls
  * {@link createSlackGate} at the top level of its entry module and re-exports
- * the Workflow classes it returns; the rest is what that gate's own code
- * (its built-in agents, its schema composition) reads of the Slack side.
+ * the Workflow and Durable Object classes; the rest is what that gate's own
+ * code (its built-in agents) reads of the Slack side.
  */
 
 export {
@@ -23,9 +23,11 @@ export { ReconcileWorkflow } from "./workflows/reconcile.js";
 export { ReactionWorkflow } from "./workflows/reaction.js";
 export { CancelWorkflow } from "./workflows/cancel.js";
 
-// The Slack directory: users, channels, the team anchor, and their schema.
-export * as slackSchema from "./db/schema.js";
-export { slackUsers, slackChannels } from "./db/schema.js";
+// The Durable Object the Slack directory lives in, for an entry module to
+// re-export by name.
+export { SlackDirectory } from "./db/directory.js";
+
+// The Slack directory: users, channels and the team anchor.
 export {
   getSlackUser,
   listActiveSlackUserIds,
@@ -38,7 +40,6 @@ export {
   getSlackChannelIdByName,
   getSlackChannelName,
   upsertSlackChannel,
-  type SlackChannelRow,
   type UpsertSlackChannelInput
 } from "./db/models/channels.js";
 export {

@@ -48,8 +48,7 @@ const TURN: TurnContext = {
 };
 const TURN_BYTES = new TextEncoder().encode(renderTurn("", TURN)).byteLength;
 
-// Pure rendering and parsing; no storage, so no `useStorageReset()` — see
-// test/helpers/storage.ts.
+// Pure rendering and parsing; no storage, so no `useStorageReset()`.
 
 function form(
   questions: HitlQuestion[],
@@ -534,10 +533,10 @@ describe("a prompt's mention of whoever started the task", () => {
   });
 
   /**
-   * No person started the task, which `agent_tasks.started_by` says with a
+   * No person started the task, which `AgentTaskRow.startedBy` says with a
    * sentinel rather than a null: `process` for a feed turn (an edit or a delete,
    * whose user id is the authored message's author, not the actor), `unknown` for
-   * a row written before the column existed and backfilled by migration 0023.
+   * a row carried over from before the gate recorded it.
    * Neither is shaped like a Slack user id, so neither is mentioned — and the
    * question is still worth asking, whichever kind it is.
    *

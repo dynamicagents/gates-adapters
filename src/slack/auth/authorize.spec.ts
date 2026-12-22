@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { buildUserAuthContext } from "./authorize.js";
 import { upsertSlackUser } from "../db/models/users.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

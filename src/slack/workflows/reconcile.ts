@@ -90,7 +90,7 @@ export async function anchorTeamId(): Promise<TeamIdAnchorResult> {
   return result;
 }
 
-/** Upsert every named Slack channel into D1 from a single conversations.list pass. */
+/** Upsert every named Slack channel into the directory from a single conversations.list pass. */
 export async function syncChannels(): Promise<ChannelSyncResult> {
   let channelsUpserted = 0;
   for await (const c of iterateSlackChannels()) {
@@ -101,7 +101,7 @@ export async function syncChannels(): Promise<ChannelSyncResult> {
 }
 
 /**
- * Resolve the admin channel from the D1 channel registry (populated by
+ * Resolve the admin channel from the channel directory (populated by
  * syncChannels in the prior step). Writes only on change.
  *
  * Returns the channel the deployment is *actually* administered from: the name

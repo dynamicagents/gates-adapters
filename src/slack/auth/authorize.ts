@@ -1,8 +1,8 @@
 import { getSlackUser } from "../db/models/users.js";
 
 /**
- * A user's resolved standing, built purely from the D1 registry (the
- * `slack_users` flags). It decides nothing: channel access is the permission. It
+ * A user's resolved standing, built purely from the Slack directory
+ * (its user flags). It decides nothing: channel access is the permission. It
  * names the author of a `<turn>`, and scopes what the onboarding concierge
  * reports to a person as theirs.
  */
@@ -19,7 +19,7 @@ export interface UserAuthContext {
 }
 
 /**
- * Build a user's auth context purely from the D1 registry — no Slack call on the
+ * Build a user's auth context purely from the Slack directory, with no Slack call on the
  * hot path. An unknown user yields a zero-permission context. This is the only
  * I/O in this module.
  */

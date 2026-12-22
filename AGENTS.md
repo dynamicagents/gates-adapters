@@ -55,12 +55,14 @@ rest of `src/slack/` is the Slack side of the gate:
 | message flow  | `workflows/message.ts`, `workflows/message-helpers.ts`                                         |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                          |
 
-**The Slack directory tables do not move.** `slack_users` and `slack_channels`
-([`src/slack/db/schema.ts`](src/slack/db/schema.ts)) keep their table, column
-and drizzle property names, because the deploying gate composes this
-schema with core's and owns the migrations. Order a model's exported functions
-in `src/slack/db/models/` the way gates-core orders its storage models: create,
-read, update, delete.
+**The Slack directory is the channel's own Durable Object**, `SlackDirectory`
+([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), so core never learns
+a channel's tables. It keeps the rules gates-core's `AGENTS.md` states for the
+registry, under "The registry's tables are live data": plain SQL owned by the
+model beside it, a table changed by a new step and never by an edited one, and no
+RPC method removed in the release that stops calling it. Order a model's exported
+functions in `src/slack/db/models/` the way gates-core orders its storage models:
+create, read, update, delete.
 
 **Workflow step names, step return shapes and params are frozen.** An instance
 in flight across a deploy replays its cached steps on the new code. The rule and
@@ -115,9 +117,7 @@ workerd against the bindings `wrangler.jsonc` declares for
 share: that host Worker, the setup file and `test/helpers/`.
 [`test/setup.ts`](test/setup.ts) clears the JWKS cache and installs a fresh
 Slack gate before every case. A spec that touches storage calls
-`useStorageReset()` itself, which replays gates-core's published schema fixture
-(`@dynamicagents/gates-core/testing/schema.sql`, bound in
-[`vitest.config.ts`](vitest.config.ts)).
+`useStorageReset()` itself, from `@dynamicagents/gates-core/testing`.
 [`src/slack/channel.spec.ts`](src/slack/channel.spec.ts)
 checks the Slack adapter against the contract, through core's real delivery
 paths.

@@ -84,6 +84,8 @@ async function slackRoutes(
  * ```ts
  * const gate = createSlackGate({ options, builtins });
  * export const { MaintenanceWorkflow, MessageWorkflow, ... } = gate;
+ * export { GateRegistry } from "@dynamicagents/gates-core/worker";
+ * export { SlackDirectory } from "@dynamicagents/gates-channels/slack";
  * export default { fetch: gate.fetch, scheduled: gate.scheduled };
  * ```
  *

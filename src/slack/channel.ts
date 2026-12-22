@@ -146,7 +146,7 @@ export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
   },
 
   // Updated by `ts`, never by `response_url`, which expires long before the
-  // HITL TTL does. Best-effort: the row is already settled in D1, so a failed
+  // HITL TTL does. Best-effort: the row is already settled in storage, so a failed
   // update is logged here with Slack's own account of it, and not thrown.
   async updateHumanPrompt(form, state) {
     if (state === "answered") {

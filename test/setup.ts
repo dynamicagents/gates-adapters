@@ -6,8 +6,8 @@ import { installSlackGate } from "./helpers/gate.js";
 // shares one isolate across its cases, so the JWKS cache would carry one case's
 // stubbed keys into the next, and one case's gate would answer the next. Every
 // case gets a fresh Slack gate, the way the deploying entry module installs
-// one in every isolate. Storage is the exception: replaying the schema costs
-// real time, so a spec that touches it declares `useStorageReset()` itself.
+// one in every isolate. Storage is the exception: wiping it costs real time, so
+// a spec that touches it declares `useStorageReset()` itself.
 beforeEach(() => {
   clearJwksCache();
   installSlackGate();

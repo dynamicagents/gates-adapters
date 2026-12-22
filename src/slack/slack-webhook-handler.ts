@@ -164,7 +164,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
   }
 
   // `event_id` is Slack's idempotency key and this gate's dedupe anchor — the
-  // Message/Reaction/Cancel workflow instance ids and the `agent_tasks` token PK
+  // Message/Reaction/Cancel workflow instance ids and the task token
   // all derive from it. Minting a substitute (a random UUID) would make a Slack
   // retry miss every one of those and double-dispatch the whole fan-out, so an
   // event delivery without one is rejected rather than guessed at. Narrowing this
@@ -655,17 +655,17 @@ async function triggerReactionWorkflow(
 }
 
 // ---------------------------------------------------------------------------
-// Team-id guard — D1 anchor check with isolate-level memoization
+// Team-id guard — stored anchor check with isolate-level memoization
 // ---------------------------------------------------------------------------
 
 /**
  * Isolate-level memo of the pinned Slack team_id anchor. Starts as null
- * (not yet loaded). Once the anchor is read from D1 and found to be a
+ * (not yet loaded). Once the anchor is read from the registry and found to be a
  * non-null string, it is cached here for the lifetime of the isolate,
- * avoiding a D1 round-trip on every subsequent request.
+ * avoiding a registry call on every subsequent request.
  *
- * While the anchor is unset in D1 (bootstrap grace) this stays null and
- * each request re-reads D1 — cheap given the grace window is temporary.
+ * While the anchor is unset (bootstrap grace) this stays null and each request
+ * reads it again, which is cheap given the grace window is temporary.
  */
 let cachedAnchorTeamId: string | null = null;
 
@@ -677,7 +677,7 @@ export function _resetAnchorCacheForTest(): void {
 /**
  * Isolate-level memo of the gate's public origin (the JWT `iss` + `jku` host
  * for remote agents). Discovered from the first *signature-verified* Slack
- * request and persisted to D1 once per isolate, so the Message Workflow (which
+ * request and stored once per isolate, so the Message Workflow (which
  * has no `Request` in scope) can read it when signing gate tokens. Resets to
  * null on cold start (new deploy, domain change), triggering a fresh write.
  */
@@ -707,8 +707,8 @@ async function discoverPublicUrl(request: Request): Promise<void> {
  * a 403. Passes through when the anchor is not yet set (bootstrap grace) or
  * when the event carries no `team_id`.
  *
- * Uses an isolate-level memo so D1 is read at most once per isolate lifetime.
- * Until the anchor is pinned in D1, each request does a single D1 read.
+ * Uses an isolate-level memo so the anchor is read at most once per isolate
+ * lifetime. Until it is pinned, each request does a single read.
  */
 export async function guardTeamId(
   eventTeamId: string | undefined

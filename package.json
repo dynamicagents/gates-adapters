@@ -54,7 +54,6 @@
     "@chat-adapter/slack": "^4.47.0",
     "@dynamicagents/g2a-protocol": "^0.8.0",
     "chat": "^4.47.0",
-    "drizzle-orm": "^0.45.4",
     "slackify-markdown": "^5.0.0"
   },
   "peerDependencies": {
@@ -79,11 +78,6 @@
   },
   "publishConfig": {
     "access": "public"
-  },
-  "overrides": {
-    "@esbuild-kit/core-utils": {
-      "esbuild": "^0.25.0"
-    }
   },
   "allowScripts": {
     "esbuild": false,

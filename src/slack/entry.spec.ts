@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
 import { channel } from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
 import { fakeBuiltins, installSlackGate } from "../../test/helpers/gate.js";
-import { useStorageReset } from "../../test/helpers/storage.js";
 
 useStorageReset();
 

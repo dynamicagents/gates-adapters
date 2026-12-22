@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import type { GateEnv } from "@dynamicagents/gates-core";
+import type { SlackDirectory } from "./db/directory.js";
 
 /**
  * The bindings the Slack channel reads, declared structurally on top of core's
@@ -12,6 +13,8 @@ export interface SlackEnv extends GateEnv {
   SLACK_BOT_TOKEN: string;
   /** Verifies the signature on every `/slack/events` and `/slack/interactivity` request. */
   SLACK_SIGNING_SECRET: string;
+  /** The workspace's users and channels. Bound to {@link SlackDirectory}. */
+  SLACK_DIRECTORY: DurableObjectNamespace<SlackDirectory>;
   MESSAGE_WORKFLOW: Workflow;
   LIFECYCLE_WORKFLOW: Workflow;
   RECONCILE_WORKFLOW: Workflow;

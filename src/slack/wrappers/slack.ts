@@ -100,7 +100,7 @@ export async function fetchChannelMemberIds(
 /**
  * Iterate every named channel (public/private, unarchived) via paginated
  * `conversations.list`. Channels without a name (shouldn't happen for these
- * types) are skipped. Reconcile upserts these into D1 so the message hot path
+ * types) are skipped. Reconcile upserts these into the directory so the message hot path
  * resolves channel names without a Slack call.
  */
 export async function* iterateSlackChannels(): AsyncGenerator<{

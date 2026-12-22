@@ -1,19 +1,5 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-
-// The database the deploying gate's migrations produce, Slack tables
-// included: gates-core's published fixture, which slack-gate's
-// `scripts/export-core-schema.mjs` regenerates and diffs against its
-// migrations. Read here, in Node, and bound into the pool for
-// `test/helpers/storage.ts`.
-const schemaSql = readFileSync(
-  createRequire(import.meta.url).resolve(
-    "@dynamicagents/gates-core/testing/schema.sql"
-  ),
-  "utf8"
-);
 
 // A test-only Ed25519 key, so core can mint and publish without a secret. Its
 // private half is public here on purpose: it signs nothing outside the specs.
@@ -41,7 +27,6 @@ export default defineConfig({
       remoteBindings: false,
       miniflare: {
         bindings: {
-          TEST_SCHEMA_SQL: schemaSql,
           GATE_JWT_PRIVATE_KEY: TEST_GATE_JWT_PRIVATE_KEY,
           SLACK_BOT_TOKEN: "xoxb-test-token",
           SLACK_SIGNING_SECRET: "test-signing-secret"

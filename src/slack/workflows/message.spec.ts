@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import {
+  registrySql,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import {
@@ -26,7 +30,6 @@ import {
   type PostCall,
   type ReactionCall
 } from "../../../test/helpers/slack-events.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 
@@ -244,15 +247,15 @@ describe("MessageWorkflow — remote custom agents", () => {
   }
 
   beforeEach(async () => {
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO agents
+    await registrySql(
+      `INSERT OR IGNORE INTO da_agents
          (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope)
        VALUES ('${AGENT_NAME}', 'remote', 1, 'channel_messages', '${REMOTE_ENDPOINT}', '${REMOTE_TENANT}', 3600, 'channel')`
-    ).run();
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO agent_channels (channel_id, agent_name)
+    );
+    await registrySql(
+      `INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name)
        VALUES ('${REMOTE_CHANNEL}', '${AGENT_NAME}')`
-    ).run();
+    );
     await setPublicUrl("https://gate.test");
     await setAllowedRemoteAgentDomains(["remote.example.com"]);
   });
@@ -628,13 +631,13 @@ describe("MessageWorkflow — remote custom agents", () => {
   });
 
   describe("a built-in nothing can serve, in the same fan-out", () => {
-    // The seeded `admin` row, attached to the channel like any agent, which
+    // The declared `admin` row, attached to the channel like any agent, which
     // puts it in the route beside the remote one.
     beforeEach(async () => {
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO agent_channels (channel_id, agent_name)
+      await registrySql(
+        `INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name)
          VALUES ('${REMOTE_CHANNEL}', 'admin')`
-      ).run();
+      );
     });
 
     async function adminToken(eventId: string): Promise<string> {

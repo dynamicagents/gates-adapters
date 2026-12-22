@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import {
@@ -28,7 +29,6 @@ import {
   type PostCall,
   type ReactionCall
 } from "../../../test/helpers/slack-events.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

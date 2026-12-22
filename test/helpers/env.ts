@@ -4,7 +4,7 @@ import type { SlackEnv } from "../../src/slack/env.js";
 /**
  * The pool's `env`, typed with the bindings the specs use. The package's
  * ambient `Env` is generated empty on purpose (see `tsconfig.json`), so a
- * stray `env.DB` in `src/` fails to typecheck; specs read bindings through
+ * stray `env.GATE_REGISTRY` in `src/` fails to typecheck; specs read bindings through
  * this instead of widening that type for everyone.
  */
-export const testEnv = env as SlackEnv & { TEST_SCHEMA_SQL?: unknown };
+export const testEnv = env as SlackEnv;

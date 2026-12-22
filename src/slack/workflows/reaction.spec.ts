@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import { AgentCard, Task, TaskState } from "@a2a-js/sdk";
@@ -26,7 +27,6 @@ import {
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import { makeTask } from "../../../test/helpers/a2a.js";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
-import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

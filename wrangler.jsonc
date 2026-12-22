@@ -13,15 +13,17 @@
   "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat"],
 
-  // The registry core and the Slack channel read and write. A local, empty
-  // database: specs apply the schema fixture, and no `database_id` names a
-  // real one.
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "gates-channels-test",
-      "database_id": "00000000-0000-0000-0000-000000000000"
-    }
+  // Core's registry and the Slack channel's directory, under the bindings and
+  // the migration a deploying gate declares, served by the host Worker's
+  // re-exports.
+  "durable_objects": {
+    "bindings": [
+      { "name": "GATE_REGISTRY", "class_name": "GateRegistry" },
+      { "name": "SLACK_DIRECTORY", "class_name": "SlackDirectory" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GateRegistry", "SlackDirectory"] }
   ],
 
   // Every Workflow the Slack gate runs, under the binding names the deploying

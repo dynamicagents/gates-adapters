@@ -36,16 +36,20 @@ const gate = createSlackGate<Env>({
   builtins
 });
 
-// The runtime resolves each Workflow's `class_name` from the entry module's
-// exports. Re-export the classes by name so `wrangler types` can name each
-// Workflow's payload in `Env`.
-export { MaintenanceWorkflow } from "@dynamicagents/gates-core/worker";
+// The runtime resolves each Workflow's and Durable Object's `class_name` from the
+// entry module's exports. Re-export the classes by name so `wrangler types` can
+// name each one in `Env`.
+export {
+  GateRegistry,
+  MaintenanceWorkflow
+} from "@dynamicagents/gates-core/worker";
 export {
   CancelWorkflow,
   LifecycleWorkflow,
   MessageWorkflow,
   ReactionWorkflow,
-  ReconcileWorkflow
+  ReconcileWorkflow,
+  SlackDirectory
 } from "@dynamicagents/gates-channels/slack";
 
 export default {
@@ -61,20 +65,35 @@ export default {
 - `gate.scheduled` starts Slack's `ReconcileWorkflow`, then core's
   `MaintenanceWorkflow`. A failure of one is logged and does not stop the other.
 - The bindings the channel reads are `SlackEnv`
-  ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret
-  and the Workflow bindings, on top of core's `GateEnv`. The deploying Worker's
-  generated `Env` satisfies it under the same names.
+  ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
+  the Workflow bindings and the directory, on top of core's `GateEnv`. The
+  deploying Worker's generated `Env` satisfies it under the same names.
+- The workspace's users and channels live in a Durable Object, `SlackDirectory`,
+  beside core's `GateRegistry`. Each creates its own tables:
+
+  ```jsonc
+  // wrangler.jsonc
+  "durable_objects": {
+    "bindings": [
+      { "name": "GATE_REGISTRY", "class_name": "GateRegistry" },
+      { "name": "SLACK_DIRECTORY", "class_name": "SlackDirectory" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GateRegistry", "SlackDirectory"] }
+  ]
+  ```
 
 **Built-in agents are supplied by the deploying gate.** This package never
 imports `@dynamicagents/agents-core`, so it cannot host agents. A gate that has
 some passes a `ChannelBuiltins` (from `@dynamicagents/gates-core`) as
-`builtins`: their names, the identity each is called as in a channel, their
+`builtins`: who they are, the identity each is called as in a channel, their
 endpoint and in-process transport, the key their callbacks are signed with,
 and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
-`slackChannel`, the directory schema and models, the Slack text helpers, and
+`slackChannel`, the directory's users and channels, the Slack text helpers, and
 the prompt renderers. [`src/slack/index.ts`](src/slack/index.ts) is the list.
 
 ## Working on this package

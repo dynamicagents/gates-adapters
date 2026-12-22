@@ -96,7 +96,7 @@ export function reactionInstanceId(eventId: string): string {
 /**
  * Nudge the ReactionWorkflow to re-evaluate the ledger now rather than at its
  * next scheduled wake. Best-effort: any failure is logged, not thrown — the
- * workflow re-derives everything from D1 when it does wake, so a lost signal
+ * workflow re-derives everything from the ledger when it does wake, so a lost signal
  * costs lateness, never correctness. Also throws once the instance has finished
  * (a reply landing after the task was canceled), which is expected and harmless.
  */

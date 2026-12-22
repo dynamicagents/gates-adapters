@@ -79,7 +79,7 @@ const FENCE = "```";
  * is interpolated into a mention token where a `>` would close it early and leave
  * the rest as text — the same reason `saveHitlDraft` checks before interpolating
  * into a JSON path. Being this shape is also what separates a real starter from
- * `agent_tasks.started_by`'s lowercase sentinels, which must never be mentioned.
+ * `AgentTaskRow.startedBy`'s lowercase sentinels, which must never be mentioned.
  */
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
 
@@ -472,7 +472,7 @@ function pingNeed(request: HitlRequest): string | undefined {
  * there is nothing left to do about.
  *
  * `startedBy` is the Slack user id of whoever sent the message that woke the
- * agent, carried on the task row (`agent_tasks.started_by`) since dispatch. It
+ * agent, carried on the task row (`AgentTaskRow.startedBy`) since dispatch. It
  * is deliberately not read from the form: every string in there is the agent's,
  * so a form that named its own mention would let the agent decide who this line
  * wakes. (An agent can still mention people in its own prose — `<@U…>` survives

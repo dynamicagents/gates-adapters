@@ -326,7 +326,7 @@ async function cancelPendingTasks(
  *
  * Two things make this cheap and robust. Cloudflare bills Workflows on CPU, not
  * wall-clock, and a `waiting` instance holds no concurrency slot — so an hour of
- * waiting costs nothing. And every decision is re-derived from D1 on each wake,
+ * waiting costs nothing. And every decision is re-derived from the ledger on each wake,
  * so a signal is only a promptness and accuracy optimisation: losing one costs
  * lateness, never the task.
  */

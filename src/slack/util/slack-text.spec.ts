@@ -6,8 +6,7 @@ import {
 } from "./slack-text.js";
 
 // Pure text helpers. None touches storage, so this file never calls
-// `useStorageReset()` and never pays the migration replay — see
-// test/helpers/storage.ts.
+// `useStorageReset()`.
 
 describe("sanitizeSlackText", () => {
   it("neutralizes command-sequence broadcasts", () => {
