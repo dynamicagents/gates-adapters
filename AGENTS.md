@@ -93,7 +93,7 @@ not on the registry is one nobody can install.
 A merge without a bump ships nothing. A version bump reaching `main` is what
 ships it: on the first green Test run for a commit carrying that version,
 [`.github/workflows/release.yml`](.github/workflows/release.yml) calls the
-train's release protocol, dev-agents' `.github/workflows/npm-release.yml`,
+train's release protocol, devkit's `.github/workflows/npm-release.yml`,
 which publishes over OIDC and only then cuts the tag.
 
 ---
