@@ -1,28 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { testEnv as env } from "./helpers/env.js";
+import { testEnv as env } from "../../test/helpers/env.js";
 import {
   handleSlackEvent,
   _resetAnchorCacheForTest,
   _resetPublicUrlCacheForTest
-} from "../src/slack/slack-webhook-handler.js";
-import type { MessageWorkflowParams } from "../src/slack/slack-webhook-handler.js";
-import { slackHeaders } from "./helpers/slack.js";
+} from "./slack-webhook-handler.js";
+import type { MessageWorkflowParams } from "./slack-webhook-handler.js";
+import { slackHeaders } from "../../test/helpers/slack.js";
 import {
   getConfig,
   setConfig,
   SystemConfigKeys
-} from "./helpers/app-configs.js";
-import {
-  MAX_WOKEN_AGENTS,
-  STOP_REACTION
-} from "../src/slack/workflows/reaction.js";
+} from "../../test/helpers/app-configs.js";
+import { MAX_WOKEN_AGENTS, STOP_REACTION } from "./workflows/reaction.js";
 import {
   completeAgentTask,
   createAgentTask
 } from "@dynamicagents/gates-core/storage";
-import { _resetBotInfoCacheForTest } from "../src/slack/wrappers/slack.js";
-import { stubSlack } from "./wrappers/slack-stub.js";
-import { useStorageReset } from "./helpers/storage.js";
+import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
+import { stubSlack } from "../../test/helpers/slack-stub.js";
+import { useStorageReset } from "../../test/helpers/storage.js";
 
 useStorageReset();
 

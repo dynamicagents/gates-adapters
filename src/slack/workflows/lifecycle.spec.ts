@@ -3,11 +3,11 @@ import {
   handleTeamJoin,
   handleMemberJoined,
   handleMemberLeft
-} from "../../src/slack/workflows/lifecycle.js";
-import { getSlackUser } from "../../src/slack/db/models/users.js";
-import { setAdminChannelId } from "../helpers/app-configs.js";
-import type { LifecycleWorkflowParams } from "../../src/slack/types.js";
-import { useStorageReset } from "../helpers/storage.js";
+} from "./lifecycle.js";
+import { getSlackUser } from "../db/models/users.js";
+import { setAdminChannelId } from "../../../test/helpers/app-configs.js";
+import type { LifecycleWorkflowParams } from "../types.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

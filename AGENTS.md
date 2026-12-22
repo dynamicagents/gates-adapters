@@ -77,7 +77,7 @@ installs one copy and every channel shares it: two copies would each keep their
 own installed gate, so code reading the other copy would find none installed. The adapter states the contract
 version it is written against as a literal (`contractVersion` in
 [`src/slack/channel.ts`](src/slack/channel.ts)), which is what core's startup
-check reads, and [`test/gates-core.spec.ts`](test/gates-core.spec.ts) asserts
+check reads, and [`src/slack/channel.spec.ts`](src/slack/channel.spec.ts) asserts
 both it and the installed core's, so a gates-core that moved to another contract
 fails here until the channel is updated and the range widened.
 
@@ -109,14 +109,16 @@ npm run types   # regenerate worker-configuration.d.ts, then commit it
 Run `check`, not only `test`: vitest transpiles specs without typechecking
 them.
 
-Specs live in `test/`, mirroring `src/slack/`, and run inside workerd against
-the bindings `wrangler.jsonc` declares for [`test/worker.ts`](test/worker.ts).
+Specs live next to the code they test (`src/**/*.spec.ts`) and run inside
+workerd against the bindings `wrangler.jsonc` declares for
+[`test/worker.ts`](test/worker.ts). `test/` holds no specs, only what they
+share: that host Worker, the setup file and `test/helpers/`.
 [`test/setup.ts`](test/setup.ts) clears the JWKS cache and installs a fresh
 Slack gate before every case. A spec that touches storage calls
 `useStorageReset()` itself, which replays gates-core's published schema fixture
 (`@dynamicagents/gates-core/testing/schema.sql`, bound in
 [`vitest.config.ts`](vitest.config.ts)).
-[`test/slack/channel-conformance.spec.ts`](test/slack/channel-conformance.spec.ts)
+[`src/slack/channel.spec.ts`](src/slack/channel.spec.ts)
 checks the Slack adapter against the contract, through core's real delivery
 paths.
 

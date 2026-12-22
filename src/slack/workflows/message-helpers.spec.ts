@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { testEnv as env } from "../helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
-import { setPublicUrl, setAdminChannelId } from "../helpers/app-configs.js";
+import {
+  setPublicUrl,
+  setAdminChannelId
+} from "../../../test/helpers/app-configs.js";
 import {
   dispatchMessage,
   feedText,
@@ -11,23 +14,23 @@ import {
   taskContextId,
   threadKeyOf,
   type AgentPlan
-} from "../../src/slack/workflows/message-helpers.js";
+} from "./message-helpers.js";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   createAgentTask,
   completeAgentTask,
   STARTED_BY_PROCESS
 } from "@dynamicagents/gates-core/storage";
-import type { MessageWorkflowParams } from "../../src/slack/types.js";
+import type { MessageWorkflowParams } from "../types.js";
 import { collectIfEventDrained } from "@dynamicagents/gates-core/dispatch";
-import { stubSlack } from "../wrappers/slack-stub.js";
+import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   trigger,
   makeAppMentionRequest,
   type PostCall,
   type ReactionCall
-} from "../helpers/slack-events.js";
-import { useStorageReset } from "../helpers/storage.js";
+} from "../../../test/helpers/slack-events.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

@@ -1,28 +1,25 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { stubSlack } from "../wrappers/slack-stub.js";
+import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   anchorTeamId,
   syncChannels,
   resolveAdminChannel,
   syncUsers
-} from "../../src/slack/workflows/reconcile.js";
-import {
-  getSlackUser,
-  upsertSlackUser
-} from "../../src/slack/db/models/users.js";
+} from "./reconcile.js";
+import { getSlackUser, upsertSlackUser } from "../db/models/users.js";
 import {
   getSlackChannelName,
   upsertSlackChannel
-} from "../../src/slack/db/models/channels.js";
+} from "../db/models/channels.js";
 import {
   getAdminChannelId,
   getConfig,
   setAdminChannelId,
   setConfig,
   SystemConfigKeys
-} from "../helpers/app-configs.js";
-import { _resetBotInfoCacheForTest } from "../../src/slack/wrappers/slack.js";
-import { useStorageReset } from "../helpers/storage.js";
+} from "../../../test/helpers/app-configs.js";
+import { _resetBotInfoCacheForTest } from "../wrappers/slack.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

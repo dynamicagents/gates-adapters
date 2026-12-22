@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { testEnv as env } from "../helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import {
   completeAgentTask,
@@ -7,23 +7,26 @@ import {
   suspendForInput,
   updateAgent
 } from "@dynamicagents/gates-core/storage";
-import { AGENT_UNREACHABLE_BASE_TEXT } from "../../src/slack/workflows/message-helpers.js";
-import { STOP_REACTION } from "../../src/slack/workflows/reaction.js";
+import { AGENT_UNREACHABLE_BASE_TEXT } from "./message-helpers.js";
+import { STOP_REACTION } from "./reaction.js";
 import { buildDispatchId } from "@dynamicagents/gates-core/dispatch";
-import { _resetIssuerCacheForTest, installSlackGate } from "../helpers/gate.js";
+import {
+  _resetIssuerCacheForTest,
+  installSlackGate
+} from "../../../test/helpers/gate.js";
 import {
   setAllowedRemoteAgentDomains,
   setPublicUrl
-} from "../helpers/app-configs.js";
+} from "../../../test/helpers/app-configs.js";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import { AgentCard, SendMessageResponse, TaskState } from "@a2a-js/sdk";
-import { agentMessage, makeTask } from "../helpers/a2a.js";
+import { agentMessage, makeTask } from "../../../test/helpers/a2a.js";
 import {
   trigger,
   type PostCall,
   type ReactionCall
-} from "../helpers/slack-events.js";
-import { useStorageReset } from "../helpers/storage.js";
+} from "../../../test/helpers/slack-events.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

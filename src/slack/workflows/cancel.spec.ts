@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { introspectWorkflow } from "cloudflare:test";
-import { testEnv as env } from "../helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import { AgentCard, Task, TaskState } from "@a2a-js/sdk";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   setPublicUrl,
   setAllowedRemoteAgentDomains
-} from "../helpers/app-configs.js";
+} from "../../../test/helpers/app-configs.js";
 import {
   createAgentTask,
   getAgentTaskByToken,
@@ -19,9 +19,9 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import { cancelTaskRow } from "@dynamicagents/gates-core/dispatch";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
-import { makeTask } from "../helpers/a2a.js";
-import { useStorageReset } from "../helpers/storage.js";
-import { choiceForm } from "../helpers/hitl.js";
+import { makeTask } from "../../../test/helpers/a2a.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
+import { choiceForm } from "../../../test/helpers/hitl.js";
 
 useStorageReset();
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildUserAuthContext } from "../../src/slack/auth/authorize.js";
-import { upsertSlackUser } from "../../src/slack/db/models/users.js";
-import { useStorageReset } from "../helpers/storage.js";
+import { buildUserAuthContext } from "./authorize.js";
+import { upsertSlackUser } from "../db/models/users.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

@@ -19,7 +19,7 @@ import {
   resolvedBlocks,
   splitMrkdwn,
   wordsView
-} from "../../src/slack/hitl/render.js";
+} from "./render.js";
 import {
   enteredAnswers,
   formAnswers,
@@ -28,13 +28,13 @@ import {
   readControl,
   readViewMeta,
   viewValues
-} from "../../src/slack/hitl/answer.js";
+} from "./answer.js";
 import {
   blocksText,
   messageViolations,
   viewViolations
-} from "../helpers/slack-limits.js";
-import { approvalForm, choiceForm } from "../helpers/hitl.js";
+} from "../../../test/helpers/slack-limits.js";
+import { approvalForm, choiceForm } from "../../../test/helpers/hitl.js";
 import {
   renderTurn,
   type TurnContext
@@ -551,7 +551,7 @@ describe("a prompt's mention of whoever started the task", () => {
     // The sentinels as literals, not as `STARTED_BY_*`: importing them would be
     // an `@/db` import, which is what `check-storage-reset` reads as a spec that
     // touches storage, and this one does not. That they are *these* strings is
-    // pinned where they are stored and delivered (`hitl-delivery.spec.ts`); what
+    // pinned where they are stored and delivered, in gates-core's specs; what
     // is pinned here is that a value of this shape names nobody.
     ["the process sentinel", "process"],
     ["the unknown sentinel", "unknown"],

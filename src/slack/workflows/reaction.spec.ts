@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { testEnv as env } from "../helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
 import { AgentCard, Task, TaskState } from "@a2a-js/sdk";
 import {
@@ -8,14 +8,14 @@ import {
   clampWaitSeconds,
   deadlineLabel,
   reactionInstanceId
-} from "../../src/slack/workflows/reaction.js";
-import type { ReactionSync } from "../../src/slack/workflows/reaction-helpers.js";
-import type { ReactionWorkflowParams } from "../../src/slack/types.js";
+} from "./reaction.js";
+import type { ReactionSync } from "./reaction-helpers.js";
+import type { ReactionWorkflowParams } from "../types.js";
 import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   setPublicUrl,
   setAllowedRemoteAgentDomains
-} from "../helpers/app-configs.js";
+} from "../../../test/helpers/app-configs.js";
 import {
   createAgentTask,
   recordAgentTaskError,
@@ -24,9 +24,9 @@ import {
   getAgentTaskByToken
 } from "@dynamicagents/gates-core/storage";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
-import { makeTask } from "../helpers/a2a.js";
-import { stubSlack } from "../wrappers/slack-stub.js";
-import { useStorageReset } from "../helpers/storage.js";
+import { makeTask } from "../../../test/helpers/a2a.js";
+import { stubSlack } from "../../../test/helpers/slack-stub.js";
+import { useStorageReset } from "../../../test/helpers/storage.js";
 
 useStorageReset();
 

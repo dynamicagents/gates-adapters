@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { stubSlack } from "./slack-stub.js";
+import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   iterateSlackUsers,
   iterateSlackChannels,
@@ -10,8 +10,8 @@ import {
   addReaction,
   removeReaction,
   _resetBotInfoCacheForTest
-} from "../../src/slack/wrappers/slack.js";
-import type { SlackUserInfo } from "../../src/slack/wrappers/slack.js";
+} from "./slack.js";
+import type { SlackUserInfo } from "./slack.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();

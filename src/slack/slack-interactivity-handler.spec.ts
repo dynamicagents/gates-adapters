@@ -13,7 +13,7 @@ import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   setPublicUrl,
   setAllowedRemoteAgentDomains
-} from "./helpers/app-configs.js";
+} from "../../test/helpers/app-configs.js";
 import {
   createAgentTask,
   suspendForInput,
@@ -26,8 +26,8 @@ import {
   getHitlForm,
   cancelHitlFormsByToken
 } from "@dynamicagents/gates-core/storage";
-import { TASK_ENDED_NOTE } from "../src/slack/hitl/notes.js";
-import { _resetIssuerCacheForTest } from "./helpers/gate.js";
+import { TASK_ENDED_NOTE } from "./hitl/notes.js";
+import { _resetIssuerCacheForTest } from "../../test/helpers/gate.js";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import {
   BACK_ACTION,
@@ -37,8 +37,8 @@ import {
   otherBlockId,
   PICK_ACTION,
   requestBlocks
-} from "../src/slack/hitl/render.js";
-import { approvalForm, choiceForm } from "./helpers/hitl.js";
+} from "./hitl/render.js";
+import { approvalForm, choiceForm } from "../../test/helpers/hitl.js";
 import {
   HITL_REQUEST_TYPE,
   MAX_MESSAGE_TEXT_BYTES,
@@ -47,11 +47,14 @@ import {
 import { HITL_RESPONSE_TYPE } from "@dynamicagents/gates-core/hitl";
 import { dataOf, partsText } from "@dynamicagents/gates-core/a2a";
 import { renderTurn, turnAuthorId } from "@dynamicagents/gates-core/dispatch";
-import { agentMessage, makeTask } from "./helpers/a2a.js";
-import { handleSlackInteractivity } from "../src/slack/slack-interactivity-handler.js";
-import { slackHeaders } from "./helpers/slack.js";
-import { blocksText, messageViolations } from "./helpers/slack-limits.js";
-import { useStorageReset } from "./helpers/storage.js";
+import { agentMessage, makeTask } from "../../test/helpers/a2a.js";
+import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
+import { slackHeaders } from "../../test/helpers/slack.js";
+import {
+  blocksText,
+  messageViolations
+} from "../../test/helpers/slack-limits.js";
+import { useStorageReset } from "../../test/helpers/storage.js";
 
 useStorageReset();
 
