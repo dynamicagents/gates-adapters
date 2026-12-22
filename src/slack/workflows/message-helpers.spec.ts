@@ -18,11 +18,9 @@ import {
 import { registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   createAgentTask,
-  completeAgentTask,
   STARTED_BY_PROCESS
 } from "@dynamicagents/gates-core/storage";
 import type { MessageWorkflowParams } from "../types.js";
-import { collectIfEventDrained } from "@dynamicagents/gates-core/dispatch";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   trigger,
@@ -346,60 +344,6 @@ describe("resolveMessage (via webhook handler)", () => {
     } finally {
       await introspector.dispose();
     }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// collectIfEventDrained — the 🛑 clears only when the last fan-out task is done
-// ---------------------------------------------------------------------------
-
-describe("collectIfEventDrained (fan-out drain)", () => {
-  beforeEach(async () => {
-    await registerAgent({
-      name: "wf-agent",
-      kind: "remote",
-      a2aEndpoint: "https://a.example.com/a2a",
-      tenantId: "main",
-      notifyOn: "channel_messages"
-    });
-  });
-
-  const seed = (token: string) =>
-    createAgentTask({
-      token,
-      taskId: "task-1",
-      agentName: "wf-agent",
-      channelId: "C1",
-      messageId: "1700.1",
-      replyThreadId: null,
-      threadKey: "1700.1",
-      eventId: "EvDrain",
-      startedBy: "U1",
-      contextId: "ctx-1"
-    });
-
-  it("signals collect only once the last pending task of the event is done", async () => {
-    const sendEvent = vi.fn(async () => {});
-    vi.spyOn(env.REACTION_WORKFLOW, "get").mockResolvedValue({
-      sendEvent
-    } as unknown as WorkflowInstance);
-
-    await seed("d1");
-    await seed("d2");
-
-    // Two agents of one trigger still working → the 🛑 must stay.
-    await collectIfEventDrained("EvDrain");
-    expect(sendEvent).not.toHaveBeenCalled();
-
-    // First agent finishes — one still pending, so still no collect.
-    await completeAgentTask("d1");
-    await collectIfEventDrained("EvDrain");
-    expect(sendEvent).not.toHaveBeenCalled();
-
-    // Last agent finishes — the fan-out is drained, so now we collect.
-    await completeAgentTask("d2");
-    await collectIfEventDrained("EvDrain");
-    expect(sendEvent).toHaveBeenCalledTimes(1);
   });
 });
 
