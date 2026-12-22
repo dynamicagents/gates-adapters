@@ -35,7 +35,7 @@ export class SlackChannels {
   readonly #sql: Sql;
 
   constructor(storage: DurableObjectStorage) {
-    applySteps(storage, "slack-channels", STEPS);
+    applySteps(storage, "slack_channels", STEPS);
     this.#sql = sqlOf(storage);
   }
 

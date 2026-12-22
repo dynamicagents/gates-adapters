@@ -70,7 +70,7 @@ export class SlackUsers {
   readonly #sql: Sql;
 
   constructor(storage: DurableObjectStorage) {
-    applySteps(storage, "slack-users", STEPS);
+    applySteps(storage, "slack_users", STEPS);
     this.#sql = sqlOf(storage);
   }
 

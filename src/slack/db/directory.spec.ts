@@ -1,5 +1,7 @@
+import { runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
+import { directory } from "./stub.js";
 import {
   getSlackChannelIdByName,
   getSlackChannelName,
@@ -63,6 +65,20 @@ describe("the directory's users", () => {
 
     await markUserDeleted("U1", false);
     expect(await listActiveSlackUserIds()).toEqual(new Set(["U1", "U2"]));
+  });
+});
+
+describe("the directory's table owners", () => {
+  it("are each named for their main table, as live objects recorded them", async () => {
+    const owners = await runInDurableObject(directory(), (_directory, state) =>
+      state.storage.sql
+        .exec<{ owner: string }>("SELECT owner FROM da_schema ORDER BY owner")
+        .toArray()
+    );
+    expect(owners.map(({ owner }) => owner)).toEqual([
+      "slack_channels",
+      "slack_users"
+    ]);
   });
 });
 
