@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { SlackEnv } from "../env.js";
-import { upsertSlackUser } from "../db/models/users.js";
+import { saveSlackUserNames, type SlackUserName } from "../users.js";
 import {
   saveChannelNames,
   type ChannelName
@@ -61,14 +61,14 @@ export async function syncChannels(): Promise<ChannelSyncResult> {
   return { channelsUpserted: channels.length };
 }
 
-/** Upsert every Slack user's name into the directory from a single users.list pass. */
+/** Save every Slack user's name from a single users.list pass. */
 export async function syncUsers(): Promise<UserSyncResult> {
-  let usersUpserted = 0;
+  const users: SlackUserName[] = [];
   for await (const u of iterateSlackUsers()) {
-    await upsertSlackUser({ slackUserId: u.id, displayName: u.displayName });
-    usersUpserted++;
+    users.push({ slackUserId: u.id, displayName: u.displayName });
   }
-  return { usersUpserted };
+  await saveSlackUserNames(users);
+  return { usersUpserted: users.length };
 }
 
 /** Durable, retriable reconcile runner with granular retry boundaries. */

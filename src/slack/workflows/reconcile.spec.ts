@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import { checkTeam, syncChannels, syncUsers } from "./reconcile.js";
-import { getSlackUserName, upsertSlackUser } from "../db/models/users.js";
+import { getSlackUserName, saveSlackUserNames } from "../users.js";
 import {
   getChannelName,
   saveChannelNames
@@ -104,7 +104,7 @@ describe("syncUsers", () => {
   });
 
   it("refreshes the name on a rename", async () => {
-    await upsertSlackUser({ slackUserId: "U_re", displayName: "Old" });
+    await saveSlackUserNames([{ slackUserId: "U_re", displayName: "Old" }]);
     stubSlack((method) =>
       method === "users.list"
         ? { ok: true, members: [{ id: "U_re", name: "New" }] }
@@ -116,7 +116,7 @@ describe("syncUsers", () => {
 
   it("keeps the name of a user Slack no longer lists", async () => {
     // Their old messages can still reach an agent, as an edit or in a thread.
-    await upsertSlackUser({ slackUserId: "U_gone", displayName: "Gone" });
+    await saveSlackUserNames([{ slackUserId: "U_gone", displayName: "Gone" }]);
     stubSlack((method) =>
       method === "users.list"
         ? { ok: true, members: [{ id: "U1", name: "one" }] }

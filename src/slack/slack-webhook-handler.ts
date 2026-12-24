@@ -5,7 +5,7 @@ import {
 } from "@chat-adapter/slack/webhook";
 import { classifyEvent } from "./classify.js";
 import { slackEnv } from "./env.js";
-import { upsertSlackUser } from "./db/models/users.js";
+import { saveSlackUserNames } from "./users.js";
 import { receiveStop, receiveTurn } from "@dynamicagents/gates-core/turns";
 import { inboundTurn } from "./turn.js";
 import { getBotUserId } from "./wrappers/slack.js";
@@ -59,7 +59,7 @@ export async function handleSlackEvent(
       // One idempotent write, so no Workflow: should it fail, their turns name
       // them by id until the next reconcile saves it.
       ctx.waitUntil(
-        upsertSlackUser(user).catch((err: unknown) => {
+        saveSlackUserNames([user]).catch((err: unknown) => {
           console.error("[gate] failed to save a new user's name", {
             userId: user.slackUserId,
             err: String(err)

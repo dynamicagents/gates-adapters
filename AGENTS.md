@@ -64,7 +64,7 @@ Slack side of the gate:
 | ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`classify.ts`](src/slack/classify.ts), [`turn.ts`](src/slack/turn.ts) |
 | interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`                                           |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                               |
-| directory     | [`db/`](src/slack/db/) (names of users)                                                                                                  |
+| names         | [`users.ts`](src/slack/users.ts), over core's `saveAdapterValues`                                                                        |
 | sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                      |
 | the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                           |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                    |
@@ -86,14 +86,10 @@ bot's message never wakes an agent, not even by mentioning the gate. A posted
 message's id is its channel and `ts`, not the event's: an app subscribed to both
 `app_mention` and `message.channels` is told of one mention twice.
 
-**The Slack directory is the adapter's own Durable Object**, `SlackDirectory`
-([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), because core keeps no
-users. It keeps the rules gates-core's `AGENTS.md` states for the
-registry, under "The registry's tables are live data": plain SQL owned by the
-model beside it, a table changed by a new step and never by an edited one, and no
-RPC method removed in the release that stops calling it. Order a model's exported
-functions in `src/slack/db/models/` the way gates-core orders its storage models:
-create, read, update, delete.
+**What the adapter keeps is in core's registry**: channels' names through
+`saveChannelNames`, and users' names, which core has no use for, through
+`saveAdapterValues` ([`src/slack/users.ts`](src/slack/users.ts)). There is no Durable
+Object here. Both are labels: an id with no name saved is shown as the id.
 
 **`ReconcileWorkflow` is the one Workflow here, and its step names and return shapes
 are frozen.** An instance in flight across a deploy replays its cached steps on the

@@ -21,7 +21,7 @@ import {
   stopReaction,
   trigger
 } from "../../test/helpers/slack-events.js";
-import { upsertSlackUser } from "./db/models/users.js";
+import { saveSlackUserNames } from "./users.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import { feedText, inboundTurn } from "./turn.js";
 import type { ClassifiedMessageParams } from "./types.js";
@@ -73,13 +73,13 @@ describe("inboundTurn", () => {
     expect(at).toBe("2024-06-25T16:10:00.123Z");
   });
 
-  it("names the author from the directory", async () => {
-    await upsertSlackUser({ slackUserId: "U1", displayName: "Ada" });
+  it("names the author from the names saved", async () => {
+    await saveSlackUserNames([{ slackUserId: "U1", displayName: "Ada" }]);
     const { author } = await inboundTurn(classified());
     expect(author).toEqual({ id: "U1", displayName: "Ada" });
   });
 
-  it("takes a message by someone the directory has no name for yet", async () => {
+  it("takes a message by someone with no name saved yet", async () => {
     const { author } = await inboundTurn(classified());
     expect(author).toEqual({ id: "U1", displayName: null });
   });

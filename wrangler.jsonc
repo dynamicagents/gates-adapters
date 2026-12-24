@@ -13,18 +13,12 @@
   "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat"],
 
-  // Core's registry and the Slack adapter's directory, under the bindings and
-  // the migration a deploying gate declares, served by the host Worker's
-  // re-exports.
+  // Core's registry, under the binding and the migration a deploying gate
+  // declares, served by the host Worker's re-export.
   "durable_objects": {
-    "bindings": [
-      { "name": "GATE_REGISTRY", "class_name": "GateRegistry" },
-      { "name": "SLACK_DIRECTORY", "class_name": "SlackDirectory" }
-    ]
+    "bindings": [{ "name": "GATE_REGISTRY", "class_name": "GateRegistry" }]
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GateRegistry", "SlackDirectory"] }
-  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GateRegistry"] }],
 
   // Every Workflow the Slack gate runs, under the binding names the deploying
   // gate declares, served by the host Worker's re-exports.

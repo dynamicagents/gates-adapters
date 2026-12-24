@@ -7,7 +7,7 @@ import { testEnv as env } from "../../test/helpers/env.js";
 import { TEAM_ID } from "../../test/helpers/gate.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import { trigger as post } from "../../test/helpers/slack-events.js";
-import { getSlackUserName } from "./db/models/users.js";
+import { getSlackUserName } from "./users.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import {
   completeAgentTask,

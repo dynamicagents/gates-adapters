@@ -1,4 +1,4 @@
-import type { UpsertSlackUserInput } from "./db/models/users.js";
+import type { SlackUserName } from "./users.js";
 
 // ---------------------------------------------------------------------------
 // What the classifier read from an event, in Slack's own terms
@@ -41,7 +41,7 @@ export type Classification =
   | { kind: "challenge"; challenge: string }
   | { kind: "message"; params: ClassifiedMessageParams }
   /** Someone joined the workspace: their name is saved, and nothing else runs. */
-  | { kind: "user-joined"; user: UpsertSlackUserInput }
+  | { kind: "user-joined"; user: SlackUserName }
   | { kind: "cancel"; params: ClassifiedStopParams }
   | { kind: "ignore"; reason: string }
   /** From a workspace this gate does not serve: refused, whatever it is. */

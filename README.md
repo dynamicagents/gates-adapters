@@ -48,10 +48,7 @@ export {
   GateRegistry,
   MessageWorkflow
 } from "@dynamicagents/gates-core/worker";
-export {
-  ReconcileWorkflow,
-  SlackDirectory
-} from "@dynamicagents/gates-adapters/slack";
+export { ReconcileWorkflow } from "@dynamicagents/gates-adapters/slack";
 
 export default {
   fetch: gate.fetch,
@@ -93,7 +90,7 @@ export default {
 
 - The bindings the adapter reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
-  the `RECONCILE_WORKFLOW` binding and the directory, on top of core's `GateEnv`.
+  and the `RECONCILE_WORKFLOW` binding, on top of core's `GateEnv`.
   The deploying Worker's generated `Env` satisfies it under the same names. The
   Workflows, core's two and Slack's one, are bound as:
 
@@ -106,21 +103,15 @@ export default {
   ]
   ```
 
-- The names of the workspace's users live in a Durable Object, `SlackDirectory`,
-  beside core's `GateRegistry`, which holds the channels' names. Each creates its
-  own tables:
+- The names of the workspace's users and channels are kept in core's `GateRegistry`, the
+  one Durable Object a gate binds:
 
   ```jsonc
   // wrangler.jsonc
   "durable_objects": {
-    "bindings": [
-      { "name": "GATE_REGISTRY", "class_name": "GateRegistry" },
-      { "name": "SLACK_DIRECTORY", "class_name": "SlackDirectory" }
-    ]
+    "bindings": [{ "name": "GATE_REGISTRY", "class_name": "GateRegistry" }]
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GateRegistry", "SlackDirectory"] }
-  ]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GateRegistry"] }]
   ```
 
 **Built-in agents are supplied by the deploying gate.** This package never
@@ -132,7 +123,7 @@ and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
-`slackAdapter`, the directory's names of users, the Slack text helpers, and the
+`slackAdapter`, the names of users, the Slack text helpers, and the
 prompt renderers.
 [`src/slack/index.ts`](src/slack/index.ts) is the list.
 

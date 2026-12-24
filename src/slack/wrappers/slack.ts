@@ -36,7 +36,7 @@ interface ChatPostMessageResponse extends SlackApiResponse {
 
 /**
  * Iterate every Slack user via paginated `users.list`. A user with no name at
- * all is skipped. Reconcile upserts these into the directory so the message hot
+ * all is skipped. Reconcile saves these so the message hot
  * path names a turn's author without a Slack call.
  */
 export async function* iterateSlackUsers(): AsyncGenerator<{

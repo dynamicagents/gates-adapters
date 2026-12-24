@@ -9,18 +9,16 @@
 export { slackAdapter, type SlackAdapterConfig } from "./adapter.js";
 export { slackEnv, type SlackEnv } from "./env.js";
 
-// The classes the runtime looks up by name, for an entry module to re-export:
-// the Workflow the cron starts and the Durable Object the Slack directory lives
-// in. Core's own are at `@dynamicagents/gates-core/worker`.
+// The Workflow the cron starts, for an entry module to re-export: the runtime looks
+// it up by name. Core's own classes are at `@dynamicagents/gates-core/worker`.
 export { ReconcileWorkflow } from "./workflows/reconcile.js";
-export { SlackDirectory } from "./db/directory.js";
 
 // What the adapter keeps of its workspace: its users' names.
 export {
   getSlackUserName,
-  upsertSlackUser,
-  type UpsertSlackUserInput
-} from "./db/models/users.js";
+  saveSlackUserNames,
+  type SlackUserName
+} from "./users.js";
 
 // Slack text: what a built-in that writes to Slack defangs with.
 export {

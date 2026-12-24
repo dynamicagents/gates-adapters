@@ -11,7 +11,7 @@ export {
   GateRegistry,
   MessageWorkflow
 } from "@dynamicagents/gates-core/worker";
-export { ReconcileWorkflow, SlackDirectory } from "../src/slack/index.js";
+export { ReconcileWorkflow } from "../src/slack/index.js";
 
 export default {
   async fetch(): Promise<Response> {

@@ -1,7 +1,7 @@
 import { STARTED_BY_PROCESS } from "@dynamicagents/gates-core/storage";
 import type { TurnAuthor } from "@dynamicagents/gates-core/dispatch";
 import type { InboundTurn } from "@dynamicagents/gates-core/turns";
-import { getSlackUserName } from "./db/models/users.js";
+import { getSlackUserName } from "./users.js";
 import type { ClassifiedMessageParams } from "./types.js";
 import { slackTsToIso } from "./util/slack-ts.js";
 import { renderEditDiff } from "./util/text-diff.js";
@@ -25,7 +25,7 @@ export function feedText(p: ClassifiedMessageParams): string {
   return p.text;
 }
 
-/** Whoever wrote a turn. One the directory has no name for yet is named by id. */
+/** Whoever wrote a turn. One with no name saved yet is named by id. */
 export async function authorOf(userId: string): Promise<TurnAuthor> {
   return {
     id: userId,
