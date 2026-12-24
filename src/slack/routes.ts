@@ -2,9 +2,9 @@ import { handleSlackEvent } from "./slack-webhook-handler.js";
 import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
 
 /**
- * Slack's own routes, or `null` for a request that is not one. Each verifies
- * the Slack signature, refuses a workspace other than `teamId`, acks within Slack's 3s budget, and runs the work off-path
- * in `ctx.waitUntil`.
+ * Slack's own routes, or `null` for a request that is not one. Each verifies the
+ * Slack signature, refuses a workspace other than `teamId`, acks within Slack's 3s
+ * budget, and runs the work off-path in `ctx.waitUntil`.
  */
 export async function slackRoutes(
   request: Request,
