@@ -79,8 +79,10 @@ create, read, update, delete.
 
 **Workflow step names, step return shapes and params are frozen.** An instance
 in flight across a deploy replays its cached steps on the new code. The rule and
-its reach are in gates-core's `AGENTS.md`; slack-gate's
-`test/workflow-replay.spec.ts` checks it against this package's Workflows.
+its reach are in gates-core's `AGENTS.md`. No spec holds the whole of it: two
+replay a shape an older release cached (`src/slack/workflows/cancel.spec.ts` and
+`src/slack/workflows/message-helpers.spec.ts`), and nothing else fails when one
+changes.
 
 ---
 
