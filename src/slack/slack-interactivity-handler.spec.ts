@@ -1,15 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { useStorageReset } from "@dynamicagents/gates-core/testing";
+import {
+  accepts,
+  agentEndpoint,
+  approvalForm,
+  choiceForm,
+  repliesInline,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import {
   createExecutionContext,
   waitOnExecutionContext
 } from "cloudflare:test";
-import {
-  AgentCard,
-  Message,
-  SendMessageResponse,
-  TaskState
-} from "@a2a-js/sdk";
+import type { Message } from "@a2a-js/sdk";
 import {
   registerAgent,
   saveChannelNames
@@ -28,7 +30,6 @@ import {
   cancelHitlFormsByToken
 } from "@dynamicagents/gates-core/storage";
 import { TEAM_ID } from "../../test/helpers/gate.js";
-import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import {
   BACK_ACTION,
   FORM_CALLBACK_ID,
@@ -37,7 +38,6 @@ import {
   otherBlockId,
   requestBlocks
 } from "./hitl/render.js";
-import { approvalForm, choiceForm } from "../../test/helpers/hitl.js";
 import {
   HITL_REQUEST_TYPE,
   MAX_MESSAGE_TEXT_BYTES,
@@ -46,8 +46,7 @@ import {
 import { HITL_RESPONSE_TYPE } from "@dynamicagents/gates-core/hitl";
 import { dataOf, partsText } from "@dynamicagents/gates-core/a2a";
 import { renderTurn, turnAuthorId } from "@dynamicagents/gates-core/dispatch";
-import { agentMessage, makeTask } from "../../test/helpers/a2a.js";
-import { handleSlackInteractivity as handle } from "./slack-interactivity-handler.js";
+import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import {
   blocksText,
@@ -57,9 +56,6 @@ import {
 useStorageReset();
 
 const ENDPOINT = "https://remote.example.com/a2a";
-const handleSlackInteractivity = (request: Request, ctx: ExecutionContext) =>
-  handle(request, ctx, TEAM_ID);
-
 const ISSUER = "https://gate.test";
 
 interface Captured {
@@ -100,10 +96,14 @@ function stub(
   } = {}
 ) {
   let failuresLeft = opts.failResume ?? 0;
-  const card = buildAgentCard({
-    name: "Remote",
-    description: "remote agent",
-    url: ENDPOINT
+  const agent = agentEndpoint([], ({ message }) => {
+    captured.resumeMessages.push(message);
+    if (failuresLeft > 0) {
+      failuresLeft--;
+      throw new TypeError("fetch failed");
+    }
+    // A sync reply where a Task was due: the gate treats it as a non-accept.
+    return opts.rejectResume ? repliesInline() : accepts();
   });
   vi.stubGlobal(
     "fetch",
@@ -161,50 +161,7 @@ function stub(
         );
         return Response.json({ ok: true, ts: "1700.98" });
       }
-      // A2A: card discovery (GET) + SendMessage (POST).
-      if (request.method.toUpperCase() === "POST") {
-        const rpc = (await request.clone().json()) as {
-          id?: unknown;
-          params?: { message?: Message };
-        };
-        // The message arrives as protobuf-JSON; decode it so assertions run
-        // against the same typed shape the gate sent.
-        captured.resumeMessages.push(
-          Message.fromJSON(rpc.params?.message ?? {})
-        );
-        if (failuresLeft > 0) {
-          failuresLeft--;
-          throw new TypeError("fetch failed");
-        }
-        if (opts.rejectResume) {
-          // Sync reply instead of a Task ack → the gate treats it as a non-accept.
-          return Response.json({
-            jsonrpc: "2.0",
-            id: rpc.id ?? 1,
-            result: SendMessageResponse.toJSON({
-              payload: {
-                $case: "message",
-                value: agentMessage("no ack", { contextId: "reply" })
-              }
-            })
-          });
-        }
-        return Response.json({
-          jsonrpc: "2.0",
-          id: rpc.id ?? 1,
-          result: SendMessageResponse.toJSON({
-            payload: {
-              $case: "task",
-              value: makeTask({
-                id: "task-remote-1",
-                contextId: "reply",
-                state: TaskState.TASK_STATE_SUBMITTED
-              })
-            }
-          })
-        });
-      }
-      return Response.json(AgentCard.toJSON(card));
+      return agent(request);
     })
   );
 }
@@ -251,6 +208,27 @@ function pickSubmission(requestId: string, optionId: "approve" | "reject") {
       value: { type: "radio_buttons", selected_option: { value } }
     }
   });
+}
+
+const emptyCapture = (): Captured & Required<Pick<Captured, "views">> => ({
+  slackUpdates: [],
+  views: [],
+  viewUpdates: [],
+  slackEphemerals: [],
+  slackReplies: [],
+  resumeMessages: []
+});
+
+/** Post `payload` as Slack does, and wait for what it set going. */
+async function send(payload: unknown): Promise<Response> {
+  const ctx = createExecutionContext();
+  const res = await handleSlackInteractivity(
+    await interactivityRequest(payload),
+    ctx,
+    TEAM_ID
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
 }
 
 async function seedParkedRequest(
@@ -340,7 +318,7 @@ describe("handleSlackInteractivity", () => {
       body: "payload=%7B%7D"
     });
     const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(req, ctx);
+    const res = await handleSlackInteractivity(req, ctx, TEAM_ID);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
   });
@@ -348,35 +326,20 @@ describe("handleSlackInteractivity", () => {
   it("refuses an answer from another workspace, and leaves the prompt open", async () => {
     await seedParkedRequest("req-1");
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest({
-        ...pickSubmission("req-1", "approve"),
-        team: { id: "T0000000000" }
-      }),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
+    const res = await send({
+      ...pickSubmission("req-1", "approve"),
+      team: { id: "T0000000000" }
+    });
     expect(res.status).toBe(403);
     expect((await getHitlForm("req-1"))?.status).toBe("awaiting");
   });
 
   it("claims an answer, updates Slack, and resumes the task", async () => {
     await seedParkedRequest("req-1");
-    const captured: Captured = {
-      slackUpdates: [],
-      slackEphemerals: [],
-      slackReplies: [],
-      resumeMessages: []
-    };
+    const captured = emptyCapture();
     stub(captured);
 
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(pickSubmission("req-1", "approve")),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
+    const res = await send(pickSubmission("req-1", "approve"));
 
     expect(res.status).toBe(200);
 
@@ -412,20 +375,10 @@ describe("handleSlackInteractivity", () => {
   it("sends the answer in a `<turn>` that names the channel", async () => {
     await saveChannelNames([{ channelId: "C1", name: "general" }]);
     await seedParkedRequest("req-named");
-    const captured: Captured = {
-      slackUpdates: [],
-      slackEphemerals: [],
-      slackReplies: [],
-      resumeMessages: []
-    };
+    const captured = emptyCapture();
     stub(captured);
 
-    const ctx = createExecutionContext();
-    await handleSlackInteractivity(
-      await interactivityRequest(pickSubmission("req-named", "approve")),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
+    await send(pickSubmission("req-named", "approve"));
 
     expect(partsText(captured.resumeMessages[0].parts)).toContain(
       ' channel="general"'
@@ -434,29 +387,14 @@ describe("handleSlackInteractivity", () => {
 
   it("posts an ephemeral and does not resume when already answered", async () => {
     await seedParkedRequest("req-2");
-    const captured: Captured = {
-      slackUpdates: [],
-      slackEphemerals: [],
-      slackReplies: [],
-      resumeMessages: []
-    };
+    const captured = emptyCapture();
     stub(captured);
 
     // First answer wins.
-    const ctx1 = createExecutionContext();
-    await handleSlackInteractivity(
-      await interactivityRequest(pickSubmission("req-2", "approve")),
-      ctx1
-    );
-    await waitOnExecutionContext(ctx1);
+    await send(pickSubmission("req-2", "approve"));
 
     // Second click on the same (now answered) prompt.
-    const ctx2 = createExecutionContext();
-    await handleSlackInteractivity(
-      await interactivityRequest(pickSubmission("req-2", "reject")),
-      ctx2
-    );
-    await waitOnExecutionContext(ctx2);
+    await send(pickSubmission("req-2", "reject"));
 
     expect(captured.resumeMessages).toHaveLength(1); // only the first resumed
     expect(captured.slackEphemerals).toHaveLength(1); // second got a notice
@@ -465,20 +403,10 @@ describe("handleSlackInteractivity", () => {
 
   it("notifies the thread when the remote does not accept the resumed answer", async () => {
     await seedParkedRequest("req-3");
-    const captured: Captured = {
-      slackUpdates: [],
-      slackEphemerals: [],
-      slackReplies: [],
-      resumeMessages: []
-    };
+    const captured = emptyCapture();
     stub(captured, { rejectResume: true });
 
-    const ctx = createExecutionContext();
-    await handleSlackInteractivity(
-      await interactivityRequest(pickSubmission("req-3", "approve")),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
+    await send(pickSubmission("req-3", "approve"));
 
     // The answer is recorded and the prompt shows the answered state — the
     // human's action stands; only the handoff to the agent failed.
@@ -507,13 +435,6 @@ describe("handleSlackInteractivity", () => {
  * `scheduler.wait`, stubbed here so the ladder is recorded rather than slept.
  */
 describe("an answer that doesn't reach the agent", () => {
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: []
-  });
-
   let waits: number[];
   beforeEach(() => {
     waits = [];
@@ -525,18 +446,12 @@ describe("an answer that doesn't reach the agent", () => {
     vi.restoreAllMocks();
   });
 
-  async function click(action: unknown): Promise<void> {
-    const ctx = createExecutionContext();
-    await handleSlackInteractivity(await interactivityRequest(action), ctx);
-    await waitOnExecutionContext(ctx);
-  }
-
   it("is retried after 2s and 5s, and resumes when a retry gets through", async () => {
     await seedParkedRequest("req-retry");
     const captured = emptyCapture();
     stub(captured, { failResume: 2 });
 
-    await click(pickSubmission("req-retry", "approve"));
+    await send(pickSubmission("req-retry", "approve"));
 
     expect(waits).toEqual([2_000, 5_000]);
     // One answer, sent three times under one id, so the agent can only take it once.
@@ -555,7 +470,7 @@ describe("an answer that doesn't reach the agent", () => {
     const captured = emptyCapture();
     stub(captured, { failResume: 3 });
 
-    await click(pickSubmission("req-lost", "approve"));
+    await send(pickSubmission("req-lost", "approve"));
 
     expect(captured.resumeMessages).toHaveLength(3);
     const row = await getHitlForm("req-lost");
@@ -574,7 +489,7 @@ describe("an answer that doesn't reach the agent", () => {
     const captured = emptyCapture();
     stub(captured, { failResume: 3 });
 
-    await click(freeformSubmission("req-typed", "ship it on friday"));
+    await send(freeformSubmission("req-typed", "ship it on friday"));
 
     expect(captured.resumeMessages).toHaveLength(3);
     expect((await getHitlForm("req-typed"))?.status).toBe("awaiting");
@@ -597,7 +512,7 @@ describe("an answer that doesn't reach the agent", () => {
       await completeAgentTask("tok-1");
     });
 
-    await click(pickSubmission("req-ended", "approve"));
+    await send(pickSubmission("req-ended", "approve"));
 
     // Re-opening would put live controls back on a finished task.
     expect((await getHitlForm("req-ended"))?.status).toBe("answered");
@@ -610,7 +525,7 @@ describe("an answer that doesn't reach the agent", () => {
     const captured = emptyCapture();
     stub(captured, { rejectResume: true });
 
-    await click(pickSubmission("req-refused", "approve"));
+    await send(pickSubmission("req-refused", "approve"));
 
     expect(waits).toEqual([]);
     expect(captured.resumeMessages).toHaveLength(1);
@@ -629,26 +544,14 @@ describe("an answer that doesn't reach the agent", () => {
  * fits, and its own specs hold it to the byte; these are what a person sees of it.
  */
 describe("an over-long freeform answer", () => {
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: []
-  });
-
   it("is refused with the modal left open, and leaves the prompt answerable", async () => {
     await seedParkedRequest("req-long");
     const captured = emptyCapture();
     stub(captured);
 
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(
-        freeformSubmission("req-long", "a".repeat(MAX_MESSAGE_TEXT_BYTES + 1))
-      ),
-      ctx
+    const res = await send(
+      freeformSubmission("req-long", "a".repeat(MAX_MESSAGE_TEXT_BYTES + 1))
     );
-    await waitOnExecutionContext(ctx);
 
     // `response_action: "errors"` is what keeps the modal open with the typed
     // text still in it; the block id is what puts the message under the input.
@@ -674,12 +577,7 @@ describe("an over-long freeform answer", () => {
     stub(captured);
 
     const answer = "a".repeat(MAX_MESSAGE_TEXT_BYTES - WRAPPER_BYTES);
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(freeformSubmission("req-exact", answer)),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
+    const res = await send(freeformSubmission("req-exact", answer));
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("");
@@ -699,19 +597,6 @@ describe("an over-long freeform answer", () => {
  * and the agent is sent the answer whole, however much of it Slack shows.
  */
 describe("the answered state", () => {
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: []
-  });
-
-  async function submit(action: unknown): Promise<void> {
-    const ctx = createExecutionContext();
-    await handleSlackInteractivity(await interactivityRequest(action), ctx);
-    await waitOnExecutionContext(ctx);
-  }
-
   const longQuestion = Array.from(
     { length: 40 },
     (_, i) => `Paragraph ${i + 1}: ${"some context. ".repeat(8)}`
@@ -723,7 +608,7 @@ describe("the answered state", () => {
     stub(captured);
 
     const answer = "I never merge work in progress. ".repeat(400);
-    await submit(freeformSubmission("req-essay", answer));
+    await send(freeformSubmission("req-essay", answer));
 
     expect(turnBody(partsText(captured.resumeMessages[0].parts))).toBe(
       answer.trim()
@@ -748,7 +633,7 @@ describe("the answered state", () => {
     });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await submit(freeformSubmission("req-refused-blocks", "ship it"));
+    await send(freeformSubmission("req-refused-blocks", "ship it"));
 
     expect(captured.slackUpdates).toHaveLength(2);
     const fallback = blocksOf(captured.slackUpdates[1]);
@@ -774,24 +659,6 @@ describe("the answered state", () => {
  * and the inputs to answer it.
  */
 describe("a form of one question", () => {
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: [],
-    views: []
-  });
-
-  async function send(payload: unknown): Promise<Response> {
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(payload),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-    return res;
-  }
-
   const rollout = () =>
     choiceForm("req-one", "Which rollout?", [
       { id: "now", label: "Now" },
@@ -916,24 +783,6 @@ describe("a form of several questions", () => {
     ]
   };
 
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: [],
-    views: []
-  });
-
-  async function send(payload: unknown): Promise<Response> {
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(payload),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-    return res;
-  }
-
   function submission(values: Record<string, Record<string, unknown>>) {
     return {
       type: "view_submission",
@@ -1045,25 +894,6 @@ describe("a form too long for one modal", () => {
     }))
   };
   const pages = formPages(form);
-
-  const emptyCapture = (): Captured => ({
-    slackUpdates: [],
-    slackEphemerals: [],
-    slackReplies: [],
-    resumeMessages: [],
-    views: [],
-    viewUpdates: []
-  });
-
-  async function send(payload: unknown): Promise<Response> {
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(payload),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-    return res;
-  }
 
   /** Each question at `positions` picked `pick`, as a modal's state holds it. */
   function picked(positions: readonly number[], pick: string | null = "0") {

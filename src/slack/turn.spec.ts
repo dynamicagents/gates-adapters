@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introspectWorkflow } from "cloudflare:test";
-import { SendMessageResponse, Task, TaskState } from "@a2a-js/sdk";
 import {
   attachAgentChannel,
   createHitlForm,
@@ -10,11 +9,13 @@ import {
   setHitlFormPromptMessageId,
   STARTED_BY_PROCESS
 } from "@dynamicagents/gates-core/storage";
-import { useStorageReset } from "@dynamicagents/gates-core/testing";
-import { makeTask } from "../../test/helpers/a2a.js";
+import {
+  agentEndpoint,
+  choiceForm,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import { setAllowedRemoteAgentDomains } from "@dynamicagents/gates-core/storage";
 import { testEnv as env } from "../../test/helpers/env.js";
-import { choiceForm } from "../../test/helpers/hitl.js";
 import {
   appMention,
   channelMessage,
@@ -167,6 +168,7 @@ describe("a message's life, as Slack shows it", () => {
   /** Slack's API and the agent, both on `fetch`. Returns what Slack was sent. */
   function stubSlackAndAgent(): { method: string; body: URLSearchParams }[] {
     const calls: { method: string; body: URLSearchParams }[] = [];
+    const agent = agentEndpoint();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -181,21 +183,7 @@ describe("a message's life, as Slack shows it", () => {
           });
           return Response.json({ ok: true, ts: "1700.9" });
         }
-        const { id, method } = (await request.json()) as {
-          id?: unknown;
-          method: string;
-        };
-        const task = (state: TaskState) => makeTask({ id: "task-1", state });
-        const result =
-          method === "CancelTask"
-            ? Task.toJSON(task(TaskState.TASK_STATE_CANCELED))
-            : SendMessageResponse.toJSON({
-                payload: {
-                  $case: "task",
-                  value: task(TaskState.TASK_STATE_SUBMITTED)
-                }
-              });
-        return Response.json({ jsonrpc: "2.0", id, result });
+        return agent(request);
       })
     );
     return calls;

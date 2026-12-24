@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useStorageReset } from "@dynamicagents/gates-core/testing";
+import {
+  choiceForm,
+  makeSnapshot,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
 import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
 import { adapter } from "@dynamicagents/gates-core/worker";
@@ -14,8 +18,6 @@ import {
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
 import { STOP_REACTION } from "./stop-reaction.js";
-import { makeSnapshot } from "../../test/helpers/a2a.js";
-import { choiceForm } from "../../test/helpers/hitl.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
 useStorageReset();

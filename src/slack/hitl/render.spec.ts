@@ -29,7 +29,7 @@ import {
   messageViolations,
   viewViolations
 } from "../../../test/helpers/slack-limits.js";
-import { approvalForm, choiceForm } from "../../../test/helpers/hitl.js";
+import { approvalForm, choiceForm } from "@dynamicagents/gates-core/testing";
 
 // Pure rendering and parsing; no storage, so no `useStorageReset()`.
 
