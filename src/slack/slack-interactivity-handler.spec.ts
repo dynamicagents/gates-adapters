@@ -30,7 +30,6 @@ import {
   getHitlForm,
   cancelHitlFormsByToken
 } from "@dynamicagents/gates-core/storage";
-import { TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { _resetIssuerCacheForTest } from "../../test/helpers/gate.js";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import {
@@ -39,7 +38,6 @@ import {
   formPages,
   OPEN_ACTION,
   otherBlockId,
-  PICK_ACTION,
   requestBlocks
 } from "./hitl/render.js";
 import { approvalForm, choiceForm } from "../../test/helpers/hitl.js";
@@ -225,79 +223,34 @@ async function interactivityRequest(payload: unknown): Promise<Request> {
   });
 }
 
-/**
- * A typed answer submitted from the "Other…" modal, as Slack posts it: one
- * question's words alone, carrying no page in its metadata — what the "Other…"
- * button on a {@link promptBlocks} prompt opens, and the submission shape the
- * handler has to go on taking for as long as one of those is open.
- */
-function freeformSubmission(requestId: string, text: string) {
+/** The form of one question, submitted from its modal with `values` entered. */
+function submission(requestId: string, values: Record<string, unknown>) {
   return {
     type: "view_submission",
     user: { id: "U1" },
     view: {
       callback_id: FORM_CALLBACK_ID,
-      private_metadata: JSON.stringify({ r: requestId }),
-      state: {
-        values: {
-          [otherBlockId(0)]: {
-            value: { type: "plain_text_input", value: text }
-          }
-        }
-      }
+      private_metadata: JSON.stringify({ r: requestId, p: 0 }),
+      state: { values }
     }
   };
 }
 
-/**
- * A one-question prompt as it was posted while a short form was answered in the
- * thread: the question, and a button per option. Written out rather than
- * rendered, because `requestBlocks` now posts one Answer button for every form —
- * and a prompt posted before that is still open in its thread, where a click on
- * one of these buttons still has to answer it. That is what the clicks below
- * stand for.
- */
-function promptBlocks(requestId: string): unknown[] {
-  return [
-    { type: "section", text: { type: "mrkdwn", text: "Proceed?" } },
-    {
-      type: "actions",
-      block_id: "hitl-controls",
-      elements: ["Approve", "Reject"].map((label, index) => ({
-        type: "button",
-        action_id: `${PICK_ACTION}-${index}`,
-        text: { type: "plain_text", text: label },
-        value: JSON.stringify({ r: requestId, q: 0, o: index })
-      }))
-    }
-  ];
+/** The question's words typed, with no option picked. */
+function freeformSubmission(requestId: string, text: string) {
+  return submission(requestId, {
+    [otherBlockId(0)]: { value: { type: "plain_text_input", value: text } }
+  });
 }
 
-/**
- * A click on the prompt's button for `optionId`. Slack sends the message's
- * blocks as they are at the moment of the click; pass `blocks` to click a
- * prompt the gate has since changed.
- */
-function buttonAction(
-  requestId: string,
-  optionId: string,
-  blocks: unknown[] = promptBlocks(requestId)
-) {
-  const index = ["approve", "reject"].indexOf(optionId);
-  return {
-    type: "block_actions",
-    user: { id: "U1" },
-    trigger_id: "trig-1",
-    channel: { id: "C1" },
-    message: { ts: "1700.9", blocks },
-    actions: [
-      {
-        action_id: `${PICK_ACTION}-${index}`,
-        value: JSON.stringify({ r: requestId, q: 0, o: index }),
-        type: "button"
-      }
-    ]
-  };
+/** `optionId` picked, with nothing typed. */
+function pickSubmission(requestId: string, optionId: "approve" | "reject") {
+  const value = String(["approve", "reject"].indexOf(optionId));
+  return submission(requestId, {
+    "q0:choice": {
+      value: { type: "radio_buttons", selected_option: { value } }
+    }
+  });
 }
 
 async function seedParkedRequest(
@@ -355,20 +308,6 @@ function blocksOf(update: URLSearchParams | undefined): unknown[] {
   return JSON.parse(update?.get("blocks") ?? "[]") as unknown[];
 }
 
-/** Every delivery note a captured `chat.update` carries. */
-function notesOf(update: URLSearchParams | undefined): string[] {
-  return blocksOf(update)
-    .filter(
-      (b): b is { elements: { text: string }[] } =>
-        (b as { block_id?: string }).block_id === "hitl-delivery-note"
-    )
-    .map((b) => b.elements[0].text);
-}
-
-function noteOf(update: URLSearchParams | undefined): string | undefined {
-  return notesOf(update)[0];
-}
-
 /** Whether a captured `chat.update` put the prompt in its answered state. */
 function isAnswered(update: URLSearchParams | undefined): boolean {
   return update?.get("text")?.startsWith("Answered:") ?? false;
@@ -408,7 +347,7 @@ describe("handleSlackInteractivity", () => {
     expect(res.status).toBe(401);
   });
 
-  it("claims a button answer, updates Slack, and resumes the task", async () => {
+  it("claims an answer, updates Slack, and resumes the task", async () => {
     await seedParkedRequest("req-1");
     const captured: Captured = {
       slackUpdates: [],
@@ -420,7 +359,7 @@ describe("handleSlackInteractivity", () => {
 
     const ctx = createExecutionContext();
     const res = await handleSlackInteractivity(
-      await interactivityRequest(buttonAction("req-1", "approve")),
+      await interactivityRequest(pickSubmission("req-1", "approve")),
       ctx
     );
     await waitOnExecutionContext(ctx);
@@ -433,15 +372,8 @@ describe("handleSlackInteractivity", () => {
     expect(row?.answeredBy).toBe("U1");
     expect(row?.answersJson).toEqual({ q1: { optionIds: ["approve"] } });
 
-    // The prompt said the answer was on its way, then that it was answered.
-    expect(captured.slackUpdates).toHaveLength(2);
-    expect(blocksOf(captured.slackUpdates[0])).not.toContainEqual(
-      expect.objectContaining({ type: "actions" })
-    );
-    expect(noteOf(captured.slackUpdates[0])).toContain(
-      "Sending <@U1>'s answer"
-    );
-    expect(isAnswered(captured.slackUpdates[1])).toBe(true);
+    expect(captured.slackUpdates).toHaveLength(1);
+    expect(isAnswered(captured.slackUpdates[0])).toBe(true);
 
     // Task resumed: an A2A continuation went to the remote carrying the answer.
     expect(captured.resumeMessages).toHaveLength(1);
@@ -476,7 +408,7 @@ describe("handleSlackInteractivity", () => {
 
     const ctx = createExecutionContext();
     await handleSlackInteractivity(
-      await interactivityRequest(buttonAction("req-named", "approve")),
+      await interactivityRequest(pickSubmission("req-named", "approve")),
       ctx
     );
     await waitOnExecutionContext(ctx);
@@ -499,7 +431,7 @@ describe("handleSlackInteractivity", () => {
     // First answer wins.
     const ctx1 = createExecutionContext();
     await handleSlackInteractivity(
-      await interactivityRequest(buttonAction("req-2", "approve")),
+      await interactivityRequest(pickSubmission("req-2", "approve")),
       ctx1
     );
     await waitOnExecutionContext(ctx1);
@@ -507,7 +439,7 @@ describe("handleSlackInteractivity", () => {
     // Second click on the same (now answered) prompt.
     const ctx2 = createExecutionContext();
     await handleSlackInteractivity(
-      await interactivityRequest(buttonAction("req-2", "reject")),
+      await interactivityRequest(pickSubmission("req-2", "reject")),
       ctx2
     );
     await waitOnExecutionContext(ctx2);
@@ -529,7 +461,7 @@ describe("handleSlackInteractivity", () => {
 
     const ctx = createExecutionContext();
     await handleSlackInteractivity(
-      await interactivityRequest(buttonAction("req-3", "approve")),
+      await interactivityRequest(pickSubmission("req-3", "approve")),
       ctx
     );
     await waitOnExecutionContext(ctx);
@@ -590,7 +522,7 @@ describe("an answer that doesn't reach the agent", () => {
     const captured = emptyCapture();
     stub(captured, { failResume: 2 });
 
-    await click(buttonAction("req-retry", "approve"));
+    await click(pickSubmission("req-retry", "approve"));
 
     expect(waits).toEqual([2_000, 5_000]);
     // One answer, sent three times under one id, so the agent can only take it once.
@@ -604,12 +536,12 @@ describe("an answer that doesn't reach the agent", () => {
     expect(captured.slackEphemerals).toEqual([]);
   });
 
-  it("re-opens the prompt as it was clicked when every attempt fails", async () => {
+  it("re-opens the prompt when every attempt fails, telling its author", async () => {
     await seedParkedRequest("req-lost");
     const captured = emptyCapture();
     stub(captured, { failResume: 3 });
 
-    await click(buttonAction("req-lost", "approve"));
+    await click(pickSubmission("req-lost", "approve"));
 
     expect(captured.resumeMessages).toHaveLength(3);
     const row = await getHitlForm("req-lost");
@@ -617,101 +549,13 @@ describe("an answer that doesn't reach the agent", () => {
     expect(row?.answeredBy).toBeNull();
     expect(row?.answersJson).toBeNull();
     expect((await getAgentTaskByToken("tok-1"))?.status).toBe("awaiting-input");
-
-    // First "sending", with the controls gone; last, the prompt exactly as it was
-    // clicked — controls and all — under a note saying the answer didn't arrive.
-    const last = captured.slackUpdates.at(-1);
-    expect(isAnswered(last)).toBe(false);
-    expect(blocksOf(last).slice(0, -1)).toEqual(promptBlocks("req-lost"));
-    expect(notesOf(last)).toEqual([
-      "⚠️ <@U1>'s answer (*Approve*) didn't reach *remoteagent* — please answer again."
-    ]);
-    expect(captured.slackReplies).toEqual([]);
-    expect(captured.slackEphemerals).toEqual([]);
+    // The prompt still offers its Answer button: nothing touched it.
+    expect(captured.slackUpdates).toEqual([]);
+    expect(captured.slackEphemerals).toHaveLength(1);
+    expect(captured.slackEphemerals[0].get("text")).toContain("*Approve*");
   });
 
-  it("can be answered again, and a second failure replaces the note rather than adding one", async () => {
-    await seedParkedRequest("req-again");
-    const captured = emptyCapture();
-    stub(captured, { failResume: 6 });
-
-    await click(buttonAction("req-again", "approve"));
-    // Slack hands back the prompt as the gate last left it, note included.
-    await click(
-      buttonAction(
-        "req-again",
-        "reject",
-        blocksOf(captured.slackUpdates.at(-1))
-      )
-    );
-
-    expect((await getHitlForm("req-again"))?.status).toBe("awaiting");
-    expect(notesOf(captured.slackUpdates.at(-1))).toEqual([
-      "⚠️ <@U1>'s answer (*Reject*) didn't reach *remoteagent* — please answer again."
-    ]);
-
-    await click(
-      buttonAction(
-        "req-again",
-        "approve",
-        blocksOf(captured.slackUpdates.at(-1))
-      )
-    );
-
-    expect(captured.resumeMessages).toHaveLength(7);
-    expect((await getHitlForm("req-again"))?.status).toBe("answered");
-    expect((await getAgentTaskByToken("tok-1"))?.status).toBe("pending");
-    expect(isAnswered(captured.slackUpdates.at(-1))).toBe(true);
-  });
-
-  it("re-opens even while the 'sending' update is still hanging", async () => {
-    // A Slack call has no timeout, and a cosmetic one must not stand between a
-    // lost answer and the claim being undone.
-    await seedParkedRequest("req-hung");
-    const captured = emptyCapture();
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    stub(captured, {
-      failResume: 3,
-      onUpdate: async (params) => {
-        if (params.get("text")?.startsWith("Sending:")) await held;
-      }
-    });
-
-    const done = click(buttonAction("req-hung", "approve"));
-    await vi.waitFor(async () => {
-      expect((await getHitlForm("req-hung"))?.status).toBe("awaiting");
-    });
-    release();
-    await done;
-
-    expect(notesOf(captured.slackUpdates.at(-1))).toHaveLength(1);
-  });
-
-  it("closes the prompt again if the task ends between re-opening and restoring it", async () => {
-    await seedParkedRequest("req-race");
-    const captured = emptyCapture();
-    stub(captured, {
-      failResume: 3,
-      onUpdate: async (params) => {
-        // A final status closes the task's prompts while the restore is in flight.
-        if (params.get("text") === "Proceed?") {
-          await cancelHitlFormsByToken("tok-1");
-        }
-      }
-    });
-
-    await click(buttonAction("req-race", "approve"));
-
-    expect((await getHitlForm("req-race"))?.status).toBe("canceled");
-    const last = captured.slackUpdates.at(-1);
-    expect(last?.get("text")).toBe(TASK_ENDED_NOTE);
-    expect(blocksOf(last)).not.toContainEqual(
-      expect.objectContaining({ type: "actions" })
-    );
-  });
-
-  it("hands a typed answer back to its author, since there is no prompt to restore", async () => {
+  it("hands a typed answer back to its author", async () => {
     await seedParkedRequest("req-typed");
     const captured = emptyCapture();
     stub(captured, { failResume: 3 });
@@ -739,7 +583,7 @@ describe("an answer that doesn't reach the agent", () => {
       await completeAgentTask("tok-1");
     });
 
-    await click(buttonAction("req-ended", "approve"));
+    await click(pickSubmission("req-ended", "approve"));
 
     // Re-opening would put live controls back on a finished task.
     expect((await getHitlForm("req-ended"))?.status).toBe("answered");
@@ -752,7 +596,7 @@ describe("an answer that doesn't reach the agent", () => {
     const captured = emptyCapture();
     stub(captured, { rejectResume: true });
 
-    await click(buttonAction("req-refused", "approve"));
+    await click(pickSubmission("req-refused", "approve"));
 
     expect(waits).toEqual([]);
     expect(captured.resumeMessages).toHaveLength(1);
@@ -991,7 +835,7 @@ describe("a form of one question", () => {
 
   /** A click on the prompt's only button, as Slack sends one. */
   function answerAction(request: HitlRequestData) {
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, "U1");
     const elements = (
       blocks.find((b) => (b as { type?: string }).type === "actions") as {
         elements: { action_id: string; value: string }[];
@@ -1142,7 +986,7 @@ describe("a form of several questions", () => {
     const captured = emptyCapture();
     stub(captured);
     const [answer] = (
-      requestBlocks(form).find(
+      requestBlocks(form, "U1").find(
         (b) => (b as { type?: string }).type === "actions"
       ) as { elements: { action_id: string; value: string }[] }
     ).elements;
@@ -1152,7 +996,7 @@ describe("a form of several questions", () => {
       user: { id: "U1" },
       trigger_id: "trig-1",
       channel: { id: "C1" },
-      message: { ts: "1700.9", blocks: requestBlocks(form) },
+      message: { ts: "1700.9", blocks: requestBlocks(form, "U1") },
       actions: [{ ...answer, type: "button" }]
     });
 
@@ -1297,7 +1141,7 @@ describe("a form too long for one modal", () => {
       user: { id: user },
       trigger_id: "trig-1",
       channel: { id: "C1" },
-      message: { ts: "1700.9", blocks: requestBlocks(form) },
+      message: { ts: "1700.9", blocks: requestBlocks(form, "U1") },
       actions: [
         {
           action_id: OPEN_ACTION,

@@ -14,7 +14,6 @@ import { isRecord } from "../util/json.js";
 import {
   BACK_ACTION,
   OPEN_ACTION,
-  PICK_ACTION,
   type ControlValue,
   type ViewMeta
 } from "./render.js";
@@ -27,14 +26,8 @@ import {
 
 /** What a click on one of the prompt's controls asks for. */
 export type Control =
-  | {
-      kind: "pick";
-      requestId: string;
-      question: number;
-      option: number | "approve" | "reject";
-    }
-  /** Open the form's modal — or, with `question`, that question's words alone. */
-  | { kind: "open"; requestId: string; question?: number }
+  /** Open the form's modal. */
+  | { kind: "open"; requestId: string }
   /** Go back to `page` of a paged form, from the modal showing a later one. */
   | { kind: "back"; requestId: string; page: number };
 
@@ -63,23 +56,7 @@ export function readControl(action: {
       : null;
   }
   if (action.actionId === OPEN_ACTION) {
-    return {
-      kind: "open",
-      requestId: value.r,
-      ...(typeof value.q === "number" ? { question: value.q } : {})
-    };
-  }
-  if (
-    action.actionId.startsWith(`${PICK_ACTION}-`) &&
-    typeof value.q === "number" &&
-    value.o !== undefined
-  ) {
-    return {
-      kind: "pick",
-      requestId: value.r,
-      question: value.q,
-      option: value.o
-    };
+    return { kind: "open", requestId: value.r };
   }
   return null;
 }
@@ -92,56 +69,12 @@ export function readViewMeta(metadata: string | undefined): ViewMeta | null {
     return isRecord(parsed) &&
       typeof parsed.r === "string" &&
       parsed.r &&
-      (parsed.p === undefined || typeof parsed.p === "number")
+      typeof parsed.p === "number"
       ? (parsed as unknown as ViewMeta)
       : null;
   } catch {
     return null;
   }
-}
-
-/**
- * The inputs of a modal a button was clicked in, as a submission carries them.
- * The Chat SDK's Slack adapter reads them for a submission only; a click inside a modal carries
- * the same `view.state.values`, which Back keeps rather than lose.
- */
-export function viewValues(view: unknown): SlackViewStateValue[] {
-  const state = isRecord(view) ? view.state : undefined;
-  const values = isRecord(state) ? state.values : undefined;
-  if (!isRecord(values)) return [];
-  return Object.entries(values).flatMap(([blockId, block]) =>
-    isRecord(block)
-      ? Object.entries(block).flatMap(([actionId, raw]) =>
-          isRecord(raw)
-            ? [
-                {
-                  actionId,
-                  blockId,
-                  raw,
-                  ...(typeof raw.value === "string" ? { value: raw.value } : {})
-                }
-              ]
-            : []
-        )
-      : []
-  );
-}
-
-/** The answers a pick amounts to, or `null` when it names nothing the form asked. */
-export function pickAnswers(
-  request: HitlRequest,
-  control: Extract<Control, { kind: "pick" }>
-): Record<string, HitlAnswer> | null {
-  const question = request.questions[control.question];
-  if (!question) return null;
-  if (question.kind === "approval" && typeof control.option === "string") {
-    return { [question.id]: { optionIds: [control.option] } };
-  }
-  if (question.kind === "choice" && typeof control.option === "number") {
-    const option = question.options[control.option];
-    return option ? { [question.id]: { optionIds: [option.id] } } : null;
-  }
-  return null;
 }
 
 /** One question's state in a submitted modal: what was picked, and what was typed. */
@@ -152,16 +85,6 @@ interface Entry {
   picks: string[];
   text?: string;
   textBlockId?: string;
-}
-
-function selectedValues(raw: Record<string, unknown>): string[] {
-  const one = raw.selected_option;
-  if (isRecord(one) && typeof one.value === "string") return [one.value];
-  const many = raw.selected_options;
-  if (!Array.isArray(many)) return [];
-  return many.flatMap((o) =>
-    isRecord(o) && typeof o.value === "string" ? [o.value] : []
-  );
 }
 
 /** Each question's state in a submitted modal, by the question's position. */
@@ -184,7 +107,9 @@ function entries(values: readonly SlackViewStateValue[]): Map<number, Entry> {
     } else {
       entry.blockId = value.blockId;
       entry.kind = role.replace(/\+$/, "");
-      entry.picks = selectedValues(value.raw);
+      entry.picks =
+        value.selectedOptionValues ??
+        (value.selectedOptionValue ? [value.selectedOptionValue] : []);
     }
     out.set(index, entry);
   }

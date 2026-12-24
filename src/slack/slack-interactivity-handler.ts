@@ -20,32 +20,22 @@ import {
 import {
   answerHumanPrompt,
   answersText,
-  closeIfEnded,
   type HitlRequest
 } from "@dynamicagents/gates-core/hitl";
 import type {
   HitlSubmission,
   TurnContext
 } from "@dynamicagents/gates-core/dispatch";
-import {
-  formPages,
-  formView,
-  FORM_CALLBACK_ID,
-  requestFallbackText,
-  wordsView
-} from "./hitl/render.js";
+import { formPages, formView, FORM_CALLBACK_ID } from "./hitl/render.js";
 import {
   enteredAnswers,
   formAnswers,
   formErrors,
-  pickAnswers,
   readControl,
-  readViewMeta,
-  viewValues
+  readViewMeta
 } from "./hitl/answer.js";
 import {
   postEphemeral,
-  updateBlocks,
   openView,
   updateView,
   slackErrorFields
@@ -71,14 +61,7 @@ function alreadyResolvedText(row: HitlFormRow): string {
   }
 }
 
-/**
- * The `block_id` of the one line the gate adds to a prompt about its
- * answer — on its way, or didn't arrive. Fixed, so each new line replaces the
- * last instead of stacking under it when the same prompt fails more than once.
- */
-const DELIVERY_NOTE_BLOCK_ID = "hitl-delivery-note";
-
-/** Longest answer label quoted in a delivery note; a typed answer can be long. */
+/** Longest answer label quoted back to its author; a typed answer can be long. */
 const MAX_NOTE_LABEL_CHARS = 200;
 
 /** Longest typed answers handed back to their author for pasting in again. */
@@ -88,59 +71,6 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-function blockField(block: unknown, key: string): unknown {
-  return isRecord(block) ? block[key] : undefined;
-}
-
-/** A prompt's blocks with the gate's delivery note, if any, taken out. */
-function withoutDeliveryNote(blocks: readonly unknown[]): unknown[] {
-  return blocks.filter(
-    (b) => blockField(b, "block_id") !== DELIVERY_NOTE_BLOCK_ID
-  );
-}
-
-function deliveryNote(text: string): unknown {
-  return {
-    type: "context",
-    block_id: DELIVERY_NOTE_BLOCK_ID,
-    elements: [{ type: "mrkdwn", text }]
-  };
-}
-
-/**
- * The prompt while its answer is being sent: as it was, minus every control
- * (all in `actions` blocks), plus a note saying whose answer is on its way.
- */
-function sendingBlocks(blocks: readonly unknown[], note: string): unknown[] {
-  return [
-    ...withoutDeliveryNote(blocks).filter(
-      (b) => blockField(b, "type") !== "actions"
-    ),
-    deliveryNote(note)
-  ];
-}
-
-/** The prompt put back exactly as it was clicked, plus a note saying why. */
-function reopenedBlocks(blocks: readonly unknown[], note: string): unknown[] {
-  return [...withoutDeliveryNote(blocks), deliveryNote(note)];
-}
-
-/**
- * Record a person's answers to a HITL prompt and resume the task. First-answer-
- * wins via the atomic claim: a losing racer (or a click on an already-resolved
- * prompt) gets an ephemeral notice instead.
- *
- * Slack shows nothing once a click is acknowledged, so every sign of progress is
- * an update we make. When the click carried the prompt's blocks, the prompt loses
- * its controls and says the answer is on its way while it is sent; answers from a
- * modal carry none, so their prompt is left alone.
- *
- * Only once the agent has accepted (or refused) does the prompt show the answered
- * state, which core asks the adapter for (`updateHumanPrompt`). If the answers
- * never got there, the claim is undone and the prompt comes back as it was
- * clicked, with a note — or, with no blocks to put back, its author is told
- * privately, with what they typed.
- */
 /**
  * The `<turn>` an answer is sent in: whoever answered, where the question was
  * asked, and now. Resolved the way a message's author and channel are, each named
@@ -161,113 +91,42 @@ async function answerTurnContext(
   };
 }
 
+/**
+ * Record a person's answers and resume the task. The first answer wins, through
+ * core's atomic claim, and whoever lost is told so privately. The prompt keeps
+ * its Answer button until core knows how the answer ended and asks the adapter to
+ * show it (`updateHumanPrompt`).
+ */
 async function answerHitl(
   requestId: string,
-  input: HitlSubmission,
-  clickedBlocks?: readonly unknown[]
+  input: HitlSubmission
 ): Promise<void> {
-  const noteLabelOf = (row: HitlFormRow) =>
-    clip(
-      answersText(row.requestJson, input.answers) || "answered",
-      MAX_NOTE_LABEL_CHARS
-    );
-
-  // Not awaited before the send: it is cosmetic, and the send is what the
-  // `waitUntil` budget is for. Core awaits it before the final update, so it can
-  // never land on top of it — but only after anything durable, since a Slack
-  // call has no timeout of its own and a hung one must not strand the answer.
-  const sending = clickedBlocks
-    ? async (claimed: HitlFormRow) => {
-        const ts = claimed.promptMessageId;
-        if (!ts) return;
-        const noteLabel = noteLabelOf(claimed);
-        await updateBlocks({
-          channelId: claimed.channelId,
-          ts,
-          blocks: sendingBlocks(
-            clickedBlocks,
-            `⏳ Sending <@${input.answeredBy}>'s answer: *${noteLabel}*…`
-          ),
-          text: `Sending: ${noteLabel}`
-        }).catch((err: unknown) => {
-          console.error("[hitl] failed to show the answer as sending", {
-            requestId,
-            ...slackErrorFields(err)
-          });
-        });
-      }
-    : undefined;
-
-  const outcome = await answerHumanPrompt(requestId, input, sending);
-
-  if (outcome.kind === "not-open") {
-    if (outcome.form) {
-      await postEphemeral({
-        channelId: outcome.form.channelId,
-        userId: input.answeredBy,
-        threadTs: outcome.form.replyThreadId,
-        text: alreadyResolvedText(outcome.form)
-      });
-    }
-    return;
+  const outcome = await answerHumanPrompt(requestId, input);
+  if (outcome.kind === "not-open" && outcome.form) {
+    await tellClosed(outcome.form, input.answeredBy);
   }
-
-  if (outcome.kind === "reopened") {
-    const blocks = outcome.form.promptMessageId ? clickedBlocks : undefined;
-    await offerAnswerAgain(
-      outcome.form,
-      input,
-      noteLabelOf(outcome.form),
-      blocks
-    );
-  }
-  // `answered`: delivered, refused (the answer stands, and the thread has been
-  // told), or never delivered to a task that has since ended. Core has already
-  // asked the adapter to show the prompt answered.
+  if (outcome.kind === "reopened") await offerAnswerAgain(outcome.form, input);
 }
 
 /**
- * Tell people a re-opened prompt needs answering again. On the prompt itself when
- * the click's blocks can be put back; otherwise — a typed answer, or a failed
- * update — privately to whoever answered, with their typed text so it is not lost.
+ * Tell whoever answered that the prompt is open again, privately, with their
+ * typed text so it is not lost.
  */
 async function offerAnswerAgain(
   row: HitlFormRow,
-  input: HitlSubmission,
-  noteLabel: string,
-  blocks: readonly unknown[] | undefined
+  input: HitlSubmission
 ): Promise<void> {
-  if (row.promptMessageId && blocks) {
-    try {
-      await updateBlocks({
-        channelId: row.channelId,
-        ts: row.promptMessageId,
-        blocks: reopenedBlocks(
-          blocks,
-          `⚠️ <@${input.answeredBy}>'s answer (*${noteLabel}*) didn't reach *${row.agentName}* — please answer again.`
-        ),
-        text: requestFallbackText(row.requestJson)
-      });
-      await closeIfEnded(row.requestId);
-      return;
-    } catch (err) {
-      console.error("[hitl] failed to re-open prompt", {
-        requestId: row.requestId,
-        ...slackErrorFields(err)
-      });
-    }
-  }
-
   const failed = `didn't reach *${row.agentName}*, so the question is open again — please answer again.`;
   const typed = Object.values(input.answers).some((a) => a.text);
+  const answer = answersText(row.requestJson, input.answers);
   try {
     await postEphemeral({
       channelId: row.channelId,
       userId: input.answeredBy,
       threadTs: row.replyThreadId,
       text: typed
-        ? `⚠️ Your answer ${failed} What you wrote:\n${clip(answersText(row.requestJson, input.answers), MAX_RETURNED_ANSWER_CHARS)}`
-        : `⚠️ Your answer (*${noteLabel}*) ${failed}`
+        ? `⚠️ Your answer ${failed} What you wrote:\n${clip(answer, MAX_RETURNED_ANSWER_CHARS)}`
+        : `⚠️ Your answer (*${clip(answer, MAX_NOTE_LABEL_CHARS)}*) ${failed}`
     });
   } catch (err) {
     console.error("[hitl] failed to tell the answerer to answer again", {
@@ -287,7 +146,7 @@ async function tellClosed(row: HitlFormRow, userId: string): Promise<void> {
   });
 }
 
-/** Handle a click on a prompt's controls: a pick, or opening the form's modal. */
+/** Handle a click on a prompt's controls: opening the form's modal, or Back. */
 async function handleBlockActions(
   payload: SlackBlockActionsPayload
 ): Promise<void> {
@@ -296,21 +155,6 @@ async function handleBlockActions(
     if (!control) continue;
     const row = await getHitlForm(control.requestId);
     if (!row) continue;
-
-    if (control.kind === "pick") {
-      const answers = pickAnswers(row.requestJson, control);
-      if (!answers) continue;
-      await answerHitl(
-        control.requestId,
-        {
-          answers,
-          answeredBy: payload.userId,
-          turn: await answerTurnContext(row.channelId, payload.userId)
-        },
-        payload.messageBlocks
-      );
-      continue;
-    }
 
     if (row.status !== "awaiting") {
       await tellClosed(row, payload.userId);
@@ -324,17 +168,13 @@ async function handleBlockActions(
 
     if (!payload.triggerId) continue;
     // The Answer button opens where this person left a paged form, with what
-    // they had entered. A control naming a question is Other… or Comment… on a
-    // prompt posted while a short form was answered in the thread — it opens
-    // that question's words alone, since its options are on the message.
-    // Nothing posted now carries one; one still open in a thread has to work.
+    // they had entered.
     const draft = hitlDraftOf(row, payload.userId);
-    const view =
-      control.question === undefined
-        ? formView(row.requestJson, draft?.page, draft?.answers)
-        : wordsView(row.requestJson, control.question);
     try {
-      await openView(payload.triggerId, view);
+      await openView(
+        payload.triggerId,
+        formView(row.requestJson, draft?.page, draft?.answers)
+      );
     } catch (err) {
       console.error("[hitl] failed to open the form", {
         requestId: control.requestId,
@@ -388,7 +228,7 @@ async function goBack(
       onPage,
       false
     ),
-    ...enteredAnswers(request, viewValues(view))
+    ...enteredAnswers(request, payload.values ?? [])
   };
   await saveHitlDraft(row.requestId, payload.userId, { page, answers });
   try {
@@ -406,10 +246,10 @@ async function goBack(
 }
 
 /**
- * A submitted modal: one question's words, or a page of the form. Answered on
- * the request path, while Slack is still listening — refused here, a mistake
- * keeps the modal open with what was typed still in it, where refused by the
- * agent after the claim the question would be spent on an answer nobody holds.
+ * A submitted modal: a page of the form. Answered on the request path, while
+ * Slack is still listening — refused here, a mistake keeps the modal open with
+ * what was typed still in it, where refused by the agent after the claim the
+ * question would be spent on an answer nobody holds.
  *
  * A page before a paged form's last is kept and the next one shown. The last
  * sends every page's answers at once, as the agent asked them: one form.
@@ -438,13 +278,6 @@ async function submitForm(
     );
     return close();
   };
-
-  if (meta.p === undefined) {
-    const errors = formErrors(request, values, turn);
-    if (errors) return Response.json({ response_action: "errors", errors });
-    const answers = formAnswers(request, values);
-    return answers ? send(answers) : close();
-  }
 
   const pages = formPages(request);
   const page = pages[meta.p];

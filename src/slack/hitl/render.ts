@@ -29,13 +29,6 @@ import { sanitizeSlackText } from "../util/slack-text.js";
  * {@link glance}); the modal holds the questions themselves, with their options,
  * their links and their controls.
  *
- * A short form used to be answered in the thread instead, by a button per option
- * or by Approve and Reject ({@link controlBlocks} has why it no longer is). A
- * prompt posted while that was so keeps the controls it was posted with —
- * nothing here rewrites a message already in a thread — so `./answer.ts` goes on
- * reading {@link PICK_ACTION} and a per-question {@link OPEN_ACTION} for as long
- * as one of those prompts can still be clicked.
- *
  * A control holds at most 75 characters, so where an option has more to it than
  * one shows, its options are listed in full above the controls, which then carry
  * only their numbers.
@@ -93,45 +86,36 @@ const FENCE = "```";
  * is interpolated into a mention token where a `>` would close it early and leave
  * the rest as text — the same reason `saveHitlDraft` checks before interpolating
  * into a JSON path. Being this shape is also what separates a real starter from
- * `AgentTaskRow.startedBy`'s lowercase sentinels, which must never be mentioned.
+ * the lowercase sentinel of a task nobody started, which must never be mentioned.
  */
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
 
 /** The `callback_id` of the modal a form is answered in. */
 export const FORM_CALLBACK_ID = "hitl-form";
 
-/**
- * Action ids on the prompt's controls: "open a modal", and a pick (`-<n>` per
- * option). Only the first is written now — every form is answered in the modal
- * — and {@link PICK_ACTION} is kept because prompts posted before that are still
- * open in their threads and their buttons still have to answer.
- */
+/** Action id of the prompt's Answer button. */
 export const OPEN_ACTION = "hitl-open";
-export const PICK_ACTION = "hitl-pick";
 
 /** Action id of the Back button on a paged form's later pages. */
 export const BACK_ACTION = "hitl-back";
 
 /**
- * What a control's `value` carries: the request, which question and option, and
- * for Back the page it goes to. A control is found by its value rather than its
- * action id, which Slack caps at 255 characters — less than an agent's request
- * id may be.
+ * What a control's `value` carries: the request, and for Back the page it goes
+ * to. A control is found by its value rather than its action id, which Slack caps
+ * at 255 characters — less than an agent's request id may be.
  */
 export interface ControlValue {
   r: string;
-  q?: number;
-  o?: number | "approve" | "reject";
   p?: number;
 }
 
 /**
  * What a modal's `private_metadata` carries: the request, and the page of the
- * form it shows — none for one question's words alone.
+ * form it shows.
  */
 export interface ViewMeta {
   r: string;
-  p?: number;
+  p: number;
 }
 
 /**
@@ -441,14 +425,9 @@ function button(
 
 /**
  * The prompt's one control, whatever the form holds: one question or forty, a
- * pick, an approval or words are all answered in the modal it opens.
- *
- * A short form used to be answered in the thread instead, by a button per option
- * or Approve and Reject. What that cost is that how much of its own question a
- * prompt showed depended on how short the form was, and a button carries an
- * option's label alone — never its description, its sample, or the artifact an
- * approval is about. One modal is a click more and the same prompt every time,
- * with every question whole where it is answered.
+ * pick, an approval or words are all answered in the modal it opens. A button
+ * per option would save a click, but a button carries an option's label alone,
+ * never its description, its sample, or the artifact an approval is about.
  */
 function controlBlocks(request: HitlRequest): unknown[] {
   return [
@@ -505,19 +484,15 @@ function pingNeed(request: HitlRequest): string | undefined {
  * `sanitizeSlackText` by design — but then it is the agent's words saying so,
  * not the gate's.)
  *
- * The column is never null, so "nobody to name" arrives as one of its sentinels
- * (`STARTED_BY_PROCESS` / `STARTED_BY_UNKNOWN`) — a feed turn, or a row written
- * before the column existed. Both fail {@link SLACK_USER_ID} and the prompt then
- * carries no mention. Omitted entirely by a caller that has no task row to hand
- * (the re-opened prompt in `slack-interactivity-handler`), which is the same
- * outcome by the same route.
+ * A task nobody started says so with `STARTED_BY_PROCESS`, which fails
+ * {@link SLACK_USER_ID}, so its prompt carries no mention.
  */
 function starterPing(
   request: HitlRequest,
-  startedBy: string | undefined
+  startedBy: string
 ): string | undefined {
   const need = pingNeed(request);
-  return need && startedBy && SLACK_USER_ID.test(startedBy)
+  return need && SLACK_USER_ID.test(startedBy)
     ? `<@${startedBy}> — ${need}`
     : undefined;
 }
@@ -532,7 +507,7 @@ function starterPing(
  */
 export function requestBlocks(
   request: HitlRequest,
-  startedBy?: string
+  startedBy: string
 ): unknown[] {
   const ping = starterPing(request, startedBy);
   return [
@@ -875,38 +850,6 @@ export function formView(
   };
 }
 
-/**
- * One question's words alone — what "Other…" and "Comment…" open, on a prompt
- * posted while a short form was still answered in the thread. Its options are on
- * that message, so only the words it did not offer are asked for here. Nothing
- * posted now carries those buttons (see {@link controlBlocks}), and one still
- * open in a thread has to go on answering.
- */
-export function wordsView(
-  request: HitlRequest,
-  index: number
-): Record<string, unknown> {
-  const question = request.questions[index];
-  if (!question) return formView(request);
-  const meta: ViewMeta = { r: request.requestId };
-  return {
-    type: "modal",
-    callback_id: FORM_CALLBACK_ID,
-    private_metadata: JSON.stringify(meta),
-    title: plain("Your answer"),
-    submit: plain("Send"),
-    close: plain("Cancel"),
-    blocks: [
-      ...splitMrkdwn(questionMrkdwn(question, false, FORM_TEXT)).map(section),
-      textInput(
-        otherBlockId(index),
-        question.kind === "approval" ? "Comment" : "Other",
-        false
-      )
-    ]
-  };
-}
-
 /** `text` for a Block Kit message: the notification fallback, cut to stay accepted. */
 export function fallbackText(text: string): string {
   return clip(text, FALLBACK_TEXT);
@@ -920,7 +863,7 @@ export function fallbackText(text: string): string {
  */
 export function requestFallbackText(
   request: HitlRequest,
-  startedBy?: string
+  startedBy: string
 ): string {
   return fallbackText(
     [

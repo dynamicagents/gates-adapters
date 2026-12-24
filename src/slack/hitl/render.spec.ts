@@ -12,22 +12,17 @@ import {
   fallbackText,
   formPages,
   formView,
-  OPEN_ACTION,
-  PICK_ACTION,
   requestBlocks,
   requestFallbackText,
   resolvedBlocks,
-  splitMrkdwn,
-  wordsView
+  splitMrkdwn
 } from "./render.js";
 import {
   enteredAnswers,
   formAnswers,
   formErrors,
-  pickAnswers,
   readControl,
-  readViewMeta,
-  viewValues
+  readViewMeta
 } from "./answer.js";
 import {
   blocksText,
@@ -103,6 +98,9 @@ function manyQuestions(
   );
 }
 
+/** The starter of a task nobody started, as core writes it. */
+const NOBODY = "process";
+
 const longLabels = [
   "x".repeat(218),
   "Rebase the branch onto main and keep every commit as it is, then merge",
@@ -155,11 +153,10 @@ function state(
   return entries.map(([blockId, v]) => ({
     blockId,
     actionId: "value",
-    raw: v.picks
-      ? v.picks.length === 1
-        ? { selected_option: { value: v.picks[0] } }
-        : { selected_options: v.picks.map((value) => ({ value })) }
-      : {},
+    raw: {},
+    ...(v.picks?.length === 1
+      ? { selectedOptionValue: v.picks[0] }
+      : { selectedOptionValues: v.picks }),
     ...(v.text !== undefined ? { value: v.text } : {})
   }));
 }
@@ -202,7 +199,7 @@ describe("the open prompt", () => {
       { id: "yes", label: "Yes" },
       { id: "no", label: "No" }
     ]);
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     expect(buttonsOf(blocks).map((b) => [b.text.text, b.style])).toEqual([
       ["Answer", "primary"]
@@ -230,7 +227,7 @@ describe("the open prompt", () => {
       "Which merge?",
       longLabels.map((label, i) => ({ id: `o${i}`, label }))
     );
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     const text = blocksText(blocks);
     for (const label of longLabels) expect(text).not.toContain(label);
@@ -273,7 +270,7 @@ describe("the open prompt", () => {
 
   it("asks a one-question approval in the modal, with the link to look at", () => {
     const request = approvalForm("req-ap");
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     expect(buttonsOf(blocks).map((b) => [b.text.text, b.style])).toEqual([
       ["Answer", "primary"]
@@ -318,7 +315,7 @@ describe("the open prompt", () => {
    */
   it("shows a form's Answer button under the agent's words alone", () => {
     const request = longForm();
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     const text = blocksText(blocks);
     expect(text).toContain("Context paragraph 1.");
@@ -344,7 +341,8 @@ describe("the open prompt", () => {
             header: "Database"
           },
           { kind: "text", id: "q2", prompt: "Name it?\nShort, please." }
-        ])
+        ]),
+        NOBODY
       )
     );
     expect(text).toBe("• *Database*\n• Name it?");
@@ -354,7 +352,10 @@ describe("the open prompt", () => {
   it("names one question without a bullet", () => {
     expect(
       blocksText(
-        requestBlocks(form([{ kind: "text", id: "q1", prompt: "Name it?" }]))
+        requestBlocks(
+          form([{ kind: "text", id: "q1", prompt: "Name it?" }]),
+          NOBODY
+        )
       )
     ).toBe("Name it?");
   });
@@ -389,7 +390,10 @@ describe("the open prompt", () => {
 
   it("converts the agent's Markdown and defuses channel-wide mentions", () => {
     const text = blocksText(
-      requestBlocks(choiceForm("req-md", "**Bold** <!channel> and @here"))
+      requestBlocks(
+        choiceForm("req-md", "**Bold** <!channel> and @here"),
+        NOBODY
+      )
     );
     expect(text).toContain("*Bold*");
     expect(text).not.toContain("<!channel>");
@@ -397,7 +401,7 @@ describe("the open prompt", () => {
   });
 
   it("answers a form too long for one modal from the same Answer button", () => {
-    const blocks = requestBlocks(manyQuestions(40));
+    const blocks = requestBlocks(manyQuestions(40), NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     expect(buttonsOf(blocks).map((b) => b.text.text)).toEqual(["Answer"]);
   });
@@ -470,7 +474,7 @@ describe("a prompt's mention of whoever started the task", () => {
       // alone, and a long form's is cut from the end. Everything after it is the
       // same form's fallback with nobody to name.
       expect(requestFallbackText(request, "U1")).toBe(
-        `${ping}\n\n${requestFallbackText(request)}`
+        `${ping}\n\n${requestFallbackText(request, NOBODY)}`
       );
       // The question is still asked the same way, from the one Answer button.
       expect(buttonsOf(blocks).map((b) => b.text.text)).toEqual(["Answer"]);
@@ -534,11 +538,10 @@ describe("a prompt's mention of whoever started the task", () => {
 
   /**
    * No person started the task, which `AgentTaskRow.startedBy` says with a
-   * sentinel rather than a null: `process` for a feed turn (an edit or a delete,
-   * whose user id is the authored message's author, not the actor), `unknown` for
-   * a row carried over from before the gate recorded it.
-   * Neither is shaped like a Slack user id, so neither is mentioned — and the
-   * question is still worth asking, whichever kind it is.
+   * sentinel rather than a null: `process`, for a feed turn (an edit or a delete,
+   * whose user id is the authored message's author, not the actor). It is not
+   * shaped like a Slack user id, so it is not mentioned — and the question is
+   * still worth asking, whichever kind it is.
    *
    * The ids below are the same thing from the other side: nothing but the
    * signature-verified envelope writes this column today, but the value is
@@ -547,14 +550,7 @@ describe("a prompt's mention of whoever started the task", () => {
    * trusting where the value came from.
    */
   it.each([
-    // The sentinels as literals, not as `STARTED_BY_*`: importing them would be
-    // an `@/db` import, which is what `check-storage-reset` reads as a spec that
-    // touches storage, and this one does not. That they are *these* strings is
-    // pinned where they are stored and delivered, in gates-core's specs; what
-    // is pinned here is that a value of this shape names nobody.
-    ["the process sentinel", "process"],
-    ["the unknown sentinel", "unknown"],
-    ["not read at all by this caller", undefined],
+    ["the process sentinel", NOBODY],
     ["empty", ""],
     ["closing the mention early", "U1> ping <!channel"],
     ["a channel id rather than a user's", "C123ABC"],
@@ -571,7 +567,7 @@ describe("a prompt's mention of whoever started the task", () => {
       expect(blocksText(blocks)).toContain(asks);
       expect(buttonsOf(blocks).map((b) => b.text.text)).toEqual(["Answer"]);
       expect(requestFallbackText(request, starter)).toBe(
-        requestFallbackText(request)
+        requestFallbackText(request, NOBODY)
       );
     }
   });
@@ -597,7 +593,7 @@ describe("a prompt's mention of whoever started the task", () => {
     const blocks = requestBlocks(request, "U1");
     expect(messageViolations(blocks)).toEqual([]);
     expect(blocksText(blocks)).toBe(
-      `${APPROVAL_PING}\n${blocksText(requestBlocks(request))}`
+      `${APPROVAL_PING}\n${blocksText(requestBlocks(request, NOBODY))}`
     );
     // The cut falls where it did, and the mention is not what was cut.
     expect(blocksText(blocks)).toContain("Cut here to fit Slack");
@@ -635,7 +631,8 @@ describe("the controls", () => {
         choiceForm("req-c", "Which?", [
           { id: "first", label: "First" },
           { id: "second", label: "Second" }
-        ])
+        ]),
+        NOBODY
       )
     );
     expect(buttons).toHaveLength(1);
@@ -645,60 +642,9 @@ describe("the controls", () => {
     ).toEqual({ kind: "open", requestId: "req-c" });
   });
 
-  /**
-   * A prompt posted while a short form was answered in the thread is still open
-   * in its thread, and a click on it still has to answer. Its controls are
-   * written out here rather than rendered, because nothing renders them any
-   * more — which is exactly why reading them has to be pinned.
-   */
-  it("still read a pick and a words button on a prompt posted before the modal", () => {
-    const choice = choiceForm("req-old", "Which?", [
-      { id: "first", label: "First" },
-      { id: "second", label: "Second" }
-    ]);
-    const pick = readControl({
-      actionId: `${PICK_ACTION}-1`,
-      value: JSON.stringify({ r: "req-old", q: 0, o: 1 })
-    });
-    expect(pick).toEqual({
-      kind: "pick",
-      requestId: "req-old",
-      question: 0,
-      option: 1
-    });
-    expect(
-      pickAnswers(choice, pick as Extract<typeof pick, { kind: "pick" }>)
-    ).toEqual({ q1: { optionIds: ["second"] } });
-
-    const verdict = readControl({
-      actionId: `${PICK_ACTION}-1`,
-      value: JSON.stringify({ r: "req-old", q: 0, o: "reject" })
-    });
-    expect(verdict).toEqual({
-      kind: "pick",
-      requestId: "req-old",
-      question: 0,
-      option: "reject"
-    });
-    expect(
-      pickAnswers(
-        approvalForm("req-old"),
-        verdict as Extract<typeof verdict, { kind: "pick" }>
-      )
-    ).toEqual({ q1: { optionIds: ["reject"] } });
-
-    // Other… and Comment… named their question, and open its words alone.
-    expect(
-      readControl({
-        actionId: OPEN_ACTION,
-        value: JSON.stringify({ r: "req-old", q: 0 })
-      })
-    ).toEqual({ kind: "open", requestId: "req-old", question: 0 });
-  });
-
   it("carry an agent's long request id in the value, not the capped action id", () => {
     const requestId = "r".repeat(400);
-    const [button] = buttonsOf(requestBlocks(choiceForm(requestId)));
+    const [button] = buttonsOf(requestBlocks(choiceForm(requestId), NOBODY));
     expect(button!.action_id.length).toBeLessThan(255);
     expect(
       readControl({ actionId: button!.action_id, value: button!.value })
@@ -809,18 +755,6 @@ describe("the form's modal", () => {
     expect(inputsOf(view)[6]!.element).not.toHaveProperty("max_length");
   });
 
-  it("opens one question's words alone, for Other… and Comment…", () => {
-    const view = wordsView(request, 4);
-    expect(viewViolations(view)).toEqual([]);
-    expect(readViewMeta(view.private_metadata as string)).toEqual({
-      r: "req-1"
-    });
-    expect(inputsOf(view).map((b) => [b.block_id, b.optional])).toEqual([
-      ["q4:other", false]
-    ]);
-    expect(blocksText(view.blocks)).toContain("Approve the plan?");
-  });
-
   /** A page shown again — after Back, or reopened — holds what was entered. */
   it("holds the answers already given in each input", () => {
     const view = formView(request, 0, {
@@ -867,24 +801,6 @@ describe("the form's modal", () => {
         )
       )
     ).toEqual({ name: { text: "forms" } });
-  });
-
-  it("reads a modal's inputs from a click inside it, as a submission carries them", () => {
-    const values = viewValues({
-      state: {
-        values: {
-          "q0:choice": {
-            value: { type: "radio_buttons", selected_option: { value: "0" } }
-          },
-          "q3:text": { value: { type: "plain_text_input", value: "forms" } }
-        }
-      }
-    });
-    expect(enteredAnswers(request, values)).toEqual({
-      db: { optionIds: ["pg"] },
-      name: { text: "forms" }
-    });
-    expect(viewValues(undefined)).toEqual([]);
   });
 
   it("reads a submission back as answers keyed by question", () => {
@@ -1241,7 +1157,7 @@ describe("what a cut may not lose", () => {
       ],
       "p ".repeat(4_500)
     );
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     expect(buttonsOf(blocks).map((b) => b.text.text)).toEqual(["Answer"]);
     expect(blocksText(blocks)).not.toContain("First choice");
@@ -1268,7 +1184,7 @@ describe("what a cut may not lose", () => {
       ],
       "p ".repeat(2_000)
     );
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     // The agent's words whole — they fit — and nothing of the question.
     expect(blocksText(blocks)).toContain("p p p");
@@ -1298,7 +1214,7 @@ describe("what a cut may not lose", () => {
       ],
       words
     );
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     const text = blocksText(blocks);
     expect(buttonsOf(blocks).map((b) => b.text.text)).toEqual(["Answer"]);
@@ -1322,7 +1238,7 @@ describe("what a cut may not lose", () => {
       ],
       words
     );
-    const blocks = requestBlocks(request);
+    const blocks = requestBlocks(request, NOBODY);
     expect(messageViolations(blocks)).toEqual([]);
     expect(blocksText(blocks)).toContain("the rest opens with the questions");
     const view = formView(request);
