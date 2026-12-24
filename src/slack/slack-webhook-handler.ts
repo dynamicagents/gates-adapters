@@ -132,7 +132,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
     return { kind: "challenge", challenge: payload.challenge };
   }
 
-  // `unsupported` is the adapter's catch-all (`raw: unknown`), so it carries both
+  // `unsupported` is the Chat SDK's Slack adapter's catch-all (`raw: unknown`), so it carries both
   // real Events API envelopes (joins, reactions, channel messages) and any
   // other POST that reached this route. Only an `event_callback` envelope is an
   // event delivery and therefore owes us an `event_id`.
@@ -311,7 +311,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       }
 
       // Plain channel messages (and their edits/deletes) arrive here because the
-      // adapter only types app_mention + DMs. Every one becomes a feed turn so
+      // Chat SDK's Slack adapter only types app_mention + DMs. Every one becomes a feed turn so
       // channel_messages agents see the full channel reality; mention agents are
       // filtered later by name. Bot/system traffic and senderless events are dropped.
       if (eventType === "message" && event) {

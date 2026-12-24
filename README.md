@@ -1,18 +1,19 @@
-# @dynamicagents/gates-channels
+# @dynamicagents/gates-adapters
 
-The channels a Dynamic Agents gate built on `@dynamicagents/gates-core`
-implements. A gate implements exactly one, and each channel is its own subpath,
-so a gate's bundle holds only that channel. There is no root export.
+The adapters that connect a Dynamic Agents gate, built on
+`@dynamicagents/gates-core`, to a messaging platform. A gate runs exactly one,
+and each adapter is its own subpath, so a gate's bundle holds only that adapter.
+There is no root export.
 
-| subpath   | channel |
-| --------- | ------- |
-| `./slack` | Slack   |
+| subpath   | platform |
+| --------- | -------- |
+| `./slack` | Slack    |
 
 `@dynamicagents/gates-core` is a peer dependency: the deploying gate
-installs it once, and every channel shares that copy.
+installs it once, and every adapter shares that copy.
 
 ```bash
-npm install @dynamicagents/gates-core @dynamicagents/gates-channels
+npm install @dynamicagents/gates-core @dynamicagents/gates-adapters
 ```
 
 ## Slack
@@ -24,7 +25,7 @@ too:
 
 ```ts
 import { env } from "cloudflare:workers";
-import { createSlackGate } from "@dynamicagents/gates-channels/slack";
+import { createSlackGate } from "@dynamicagents/gates-adapters/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
 const gate = createSlackGate<Env>({
@@ -51,7 +52,7 @@ export {
   ReactionWorkflow,
   ReconcileWorkflow,
   SlackDirectory
-} from "@dynamicagents/gates-channels/slack";
+} from "@dynamicagents/gates-adapters/slack";
 
 export default {
   fetch: gate.fetch,
@@ -78,7 +79,7 @@ export default {
   "vars": { "ADMIN_CHANNEL_ID": "C0123456789" }
   ```
 
-- The bindings the channel reads are `SlackEnv`
+- The bindings the adapter reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
   the Workflow bindings and the directory, on top of core's `GateEnv`. The
   deploying Worker's generated `Env` satisfies it under the same names.
@@ -101,14 +102,14 @@ export default {
 
 **Built-in agents are supplied by the deploying gate.** This package never
 imports `@dynamicagents/agents-core`, so it cannot host agents. A gate that has
-some passes a `ChannelBuiltins` (from `@dynamicagents/gates-core`) as
+some passes an `AdapterBuiltins` (from `@dynamicagents/gates-core`) as
 `builtins`: who they are, the identity each is called as in a channel, their
 endpoint and in-process transport, the key their callbacks are signed with,
 and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
-`slackChannel`, the directory's names of users, the Slack text helpers, and the
+`slackAdapter`, the directory's names of users, the Slack text helpers, and the
 prompt renderers.
 [`src/slack/index.ts`](src/slack/index.ts) is the list.
 

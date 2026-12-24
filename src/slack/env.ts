@@ -3,7 +3,7 @@ import type { GateEnv } from "@dynamicagents/gates-core";
 import type { SlackDirectory } from "./db/directory.js";
 
 /**
- * The bindings the Slack channel reads, declared structurally on top of core's
+ * The bindings the Slack adapter reads, declared structurally on top of core's
  * slice. A published package cannot name the deploying gate's generated
  * `Env`; that `Env` satisfies this one with no cast, under the same binding
  * names the gate's `wrangler.jsonc` declares.
@@ -22,7 +22,7 @@ export interface SlackEnv extends GateEnv {
 }
 
 /**
- * The isolate's `env`, narrowed to what the Slack channel reads. `env` is typed
+ * The isolate's `env`, narrowed to what the Slack adapter reads. `env` is typed
  * as the ambient `Cloudflare.Env`, which this package generates empty on
  * purpose (`--include-env=false`), so this is the one place the narrowing is
  * written.

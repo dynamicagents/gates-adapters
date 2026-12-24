@@ -1,6 +1,6 @@
 import type {
-  ChannelAdapter,
-  ChannelBuiltins,
+  GateAdapter,
+  AdapterBuiltins,
   GateOptions
 } from "@dynamicagents/gates-core";
 import {
@@ -8,7 +8,7 @@ import {
   createGate,
   type Gate
 } from "@dynamicagents/gates-core/worker";
-import { slackChannel } from "./channel.js";
+import { slackAdapter } from "./adapter.js";
 import type { SlackEnv } from "./env.js";
 import { handleSlackEvent } from "./slack-webhook-handler.js";
 import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
@@ -17,10 +17,10 @@ import { MessageWorkflow } from "./workflows/message.js";
 import { ReactionWorkflow } from "./workflows/reaction.js";
 import { ReconcileWorkflow } from "./workflows/reconcile.js";
 
-/** What the deploying gate hands the Slack channel. */
+/** What the deploying gate hands the Slack adapter. */
 export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
   /**
-   * What the deployment decides, read by core and by this channel alike. The
+   * What the deployment decides, read by core and by this adapter alike. The
    * `adminChannelId` is a Slack channel id (`C…`, or `G…` for some older private
    * channels), never the channel's name.
    */
@@ -30,7 +30,7 @@ export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
    * runtime, which this package never imports, so the deploying Worker builds
    * them and passes them in.
    */
-  builtins?: ChannelBuiltins<Env>;
+  builtins?: AdapterBuiltins<Env>;
 }
 
 /**
@@ -105,11 +105,11 @@ function assertAdminChannelId({ adminChannelId }: GateOptions): void {
  * const gate = createSlackGate({ options, builtins });
  * export const { MaintenanceWorkflow, MessageWorkflow, ... } = gate;
  * export { GateRegistry } from "@dynamicagents/gates-core/worker";
- * export { SlackDirectory } from "@dynamicagents/gates-channels/slack";
+ * export { SlackDirectory } from "@dynamicagents/gates-adapters/slack";
  * export default { fetch: gate.fetch, scheduled: gate.scheduled };
  * ```
  *
- * The cron starts Slack's ReconcileWorkflow (the channel's `scheduled` hook),
+ * The cron starts Slack's ReconcileWorkflow (the adapter's `scheduled` hook),
  * then core's MaintenanceWorkflow.
  *
  * Throws a `GateSetupError` for an `adminChannelId` that is not a Slack channel
@@ -119,11 +119,11 @@ export function createSlackGate<Env extends SlackEnv>(
   config: SlackGateConfig<Env>
 ): SlackGate<Env> {
   assertAdminChannelId(config.options);
-  const channel: ChannelAdapter<Env> = {
-    ...slackChannel,
+  const adapter: GateAdapter<Env> = {
+    ...slackAdapter,
     ...(config.builtins ? { builtins: config.builtins } : {})
   };
-  const gate = createGate({ channel, options: config.options });
+  const gate = createGate({ adapter, options: config.options });
 
   async function handle(
     request: Request,

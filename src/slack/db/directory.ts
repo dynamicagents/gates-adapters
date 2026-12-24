@@ -3,7 +3,7 @@ import type { SlackEnv } from "../env.js";
 import { SlackUsers, type UpsertSlackUserInput } from "./models/users.js";
 
 /**
- * The Slack channel's own table, the names of its workspace's users, on one
+ * The Slack adapter's own table, the names of its workspace's users, on one
  * Durable Object's SQLite beside core's registry. Its own object, because core
  * keeps no users: it keeps the channels' names, which reconcile saves there.
  *

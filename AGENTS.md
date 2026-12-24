@@ -1,54 +1,54 @@
-# AGENTS.md: working in `@dynamicagents/gates-channels`
+# AGENTS.md: working in `@dynamicagents/gates-adapters`
 
-The channels a gate built on `@dynamicagents/gates-core` implements, one
-subpath per channel. A gate implements exactly one. The only channel is Slack,
-under `./slack`. [`README.md`](README.md)
-covers how a deploying gate installs it. This file holds the rules for
-changing it.
+The adapters that connect a gate built on `@dynamicagents/gates-core` to a
+messaging platform, one subpath each. A gate runs exactly one. The only one so
+far is Slack's, under `./slack`. [`README.md`](README.md) covers how a deploying
+gate installs it. This file holds the rules for changing it.
 
 **Read this with the workspace's `AGENTS.md`.** The rules that span the gate
 repositories live one level up, in `dev-gates`: where a change goes, the
 release order, and how a pull request is handled. gates-core's own `AGENTS.md`
-holds the channel contract rule and the invariants core keeps; a channel here
-is bound by them too. A session started inside this repository may never be
-shown either, because each repository is its own root.
+holds the adapter contract rule, what "channel", "adapter" and "platform" each
+mean, and the invariants core keeps; an adapter here is bound by them too. A
+session started inside this repository may never be shown either, because each
+repository is its own root.
 
 ---
 
-## What a channel owns, and what it does not
+## What an adapter owns, and what it does not
 
-A channel is everything about one place people talk: its ingress and signature
+An adapter is everything about one platform people talk on: its ingress and signature
 check, its interactivity, how a reply and a prompt render, the names of its
-users, its own Workflows. It lists its channels' names too, and saves them in
-core, which keeps them for every gate. It implements `ChannelAdapter` from
+users, its own Workflows. It lists the platform's channels too, and saves them in
+core, which keeps them for every gate. It implements `GateAdapter` from
 gates-core and never decides who may do what: the admin-channel check, which
 agent rows are built-ins, the verified origin and sanitising before storage
 stay in core.
 
 **The channel is the permission, so a user is an id and a name.** Whoever can
 post in a channel may use the agents in it, and gates-core's `AGENTS.md` has the
-rule, under "Trust anchors stay in core". So a channel package keeps nothing
+rule, under "Trust anchors stay in core". So an adapter package keeps nothing
 about a person's standing: no roles, no admin flag, no record of who is in which
 channel. It names a turn's author, mentions people and says who answered, and
 decides nothing by any of it.
 
-**A channel never imports `@dynamicagents/agents-core`.** The built-in agents run on
-the agent runtime, so they stay in the deploying gate, which builds a
-`ChannelBuiltins` and passes it to `createSlackGate`. A published channel that
+**An adapter never imports `@dynamicagents/agents-core`.** The built-in agents run on
+the agent runtime, so they stay in the deploying gate, which builds an
+`AdapterBuiltins` and passes it to `createSlackGate`. A published adapter that
 imported the runtime would pull the agent side's release train into every gate.
 The `no-restricted-imports` rule in [`eslint.config.js`](eslint.config.js)
 holds that line. For the same reason, specs that drive the real built-in agents
 end to end live in slack-gate, not here.
 
-**One subpath per channel and no root export.** `forbidRootExport` in
+**One subpath per adapter and no root export.** `forbidRootExport` in
 [`devkit.config.mjs`](devkit.config.mjs) fails a root barrel, so a gate's bundle
-holds only the channel it imports.
+holds only the adapter it imports.
 
 ---
 
-## The Slack channel
+## The Slack adapter
 
-The adapter is [`src/slack/channel.ts`](src/slack/channel.ts) and the factory
+The adapter is [`src/slack/adapter.ts`](src/slack/adapter.ts) and the factory
 that installs it with core is [`src/slack/entry.ts`](src/slack/entry.ts). The
 rest of `src/slack/` is the Slack side of the gate:
 
@@ -68,7 +68,7 @@ refuses a value that is not a Slack channel id, and that is all this package
 decides about it. Never look it up by name: a channel can be renamed, and another
 can take the name.
 
-**The Slack directory is the channel's own Durable Object**, `SlackDirectory`
+**The Slack directory is the adapter's own Durable Object**, `SlackDirectory`
 ([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), because core keeps no
 users. It keeps the rules gates-core's `AGENTS.md` states for the
 registry, under "The registry's tables are live data": plain SQL owned by the
@@ -87,14 +87,14 @@ its reach are in gates-core's `AGENTS.md`; slack-gate's
 ## gates-core is a peer
 
 `@dynamicagents/gates-core` is a `peerDependency` held inside one minor, because
-a channel contract change is a gates-core minor. The deploying gate
-installs one copy and every channel shares it: two copies would each keep their
+an adapter contract change is a gates-core minor. The deploying gate
+installs one copy and every adapter shares it: two copies would each keep their
 own installed gate, so code reading the other copy would find none installed. The adapter states the contract
 version it is written against as a literal (`contractVersion` in
-[`src/slack/channel.ts`](src/slack/channel.ts)), which is what core's startup
-check reads, and [`src/slack/channel.spec.ts`](src/slack/channel.spec.ts) asserts
+[`src/slack/adapter.ts`](src/slack/adapter.ts)), which is what core's startup
+check reads, and [`src/slack/adapter.spec.ts`](src/slack/adapter.spec.ts) asserts
 both it and the installed core's, so a gates-core that moved to another contract
-fails here until the channel is updated and the range widened.
+fails here until the adapter is updated and the range widened.
 
 The `devDependency` is what this repository builds and tests against. Release
 gates-core first: a version here whose peer range admits a gates-core that is
@@ -131,7 +131,7 @@ share: that host Worker, the setup file and `test/helpers/`.
 [`test/setup.ts`](test/setup.ts) clears the JWKS cache and installs a fresh
 Slack gate before every case. A spec that touches storage calls
 `useStorageReset()` itself, from `@dynamicagents/gates-core/testing`.
-[`src/slack/channel.spec.ts`](src/slack/channel.spec.ts)
+[`src/slack/adapter.spec.ts`](src/slack/adapter.spec.ts)
 checks the Slack adapter against the contract, through core's real delivery
 paths.
 

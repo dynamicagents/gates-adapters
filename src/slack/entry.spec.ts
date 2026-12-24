@@ -7,7 +7,7 @@ import {
 import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
 import {
   GateSetupError,
-  channel,
+  adapter,
   gateOptions
 } from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
@@ -70,7 +70,7 @@ describe("createSlackGate", () => {
 
   it("installs no built-ins when given none", () => {
     installSlackGate({ builtins: null });
-    expect(channel().builtins).toBeUndefined();
+    expect(adapter().builtins).toBeUndefined();
   });
 
   // A name in place of the id would match no channel, silently.
@@ -86,7 +86,7 @@ describe("createSlackGate", () => {
           }
         })
       ).toThrow(GateSetupError);
-      expect(() => channel()).toThrow(GateSetupError);
+      expect(() => adapter()).toThrow(GateSetupError);
     }
   );
 

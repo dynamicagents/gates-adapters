@@ -7,7 +7,7 @@ import { slackEnv } from "../env.js";
  * re-exports these, mirroring how `message-helpers.ts` sits beside `message.ts`.
  *
  * Split out to keep the import graph acyclic: the webhook handler,
- * `message-helpers.ts` and the channel adapter (whose `taskLedgerChanged` is
+ * `message-helpers.ts` and the Slack adapter (whose `taskLedgerChanged` is
  * how core's ledger signals the workflow) all need these, and `reaction.ts`
  * imports what they import.
  */

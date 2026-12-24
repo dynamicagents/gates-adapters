@@ -1,5 +1,5 @@
 /**
- * `@dynamicagents/gates-channels/slack`: the Slack channel for a gate built on
+ * `@dynamicagents/gates-adapters/slack`: the Slack adapter for a gate built on
  * `@dynamicagents/gates-core`. A deploying gate calls
  * {@link createSlackGate} at the top level of its entry module and re-exports
  * the Workflow and Durable Object classes; the rest is what that gate's own
@@ -11,7 +11,7 @@ export {
   type SlackGate,
   type SlackGateConfig
 } from "./entry.js";
-export { slackChannel } from "./channel.js";
+export { slackAdapter } from "./adapter.js";
 export { slackEnv, type SlackEnv } from "./env.js";
 
 // Workflow classes, also on the gate, for an entry module that re-exports them
@@ -25,7 +25,7 @@ export { CancelWorkflow } from "./workflows/cancel.js";
 // re-export by name.
 export { SlackDirectory } from "./db/directory.js";
 
-// What the channel keeps of its workspace: its users' names, and the team anchor.
+// What the adapter keeps of its workspace: its users' names, and the team anchor.
 export {
   getSlackUserName,
   upsertSlackUser,

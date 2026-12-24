@@ -1,6 +1,6 @@
 import {
-  defineChannel,
-  type ChannelAdapter,
+  defineAdapter,
+  type GateAdapter,
   type HitlPromptState,
   type PostedHitlForm
 } from "@dynamicagents/gates-core";
@@ -88,13 +88,13 @@ async function showAnswered(form: PostedHitlForm): Promise<void> {
 }
 
 /**
- * The Slack channel: what core asks of Slack, answered with the Slack code this
+ * The Slack adapter: what core asks of Slack, answered with the Slack code this
  * package carries. Built-ins are not part of it; `createSlackGate` adds the
  * deploying gate's.
  */
-export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
+export const slackAdapter: GateAdapter<SlackEnv> = defineAdapter<SlackEnv>({
   name: "slack",
-  // The channel contract this adapter is written against, as a literal. Left
+  // The adapter contract this adapter is written against, as a literal. Left
   // out, it would be read from whichever gates-core is installed beside this
   // package, and core's startup check against that same value could not fail.
   contractVersion: 1,

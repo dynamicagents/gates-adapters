@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
-import { CHANNEL_CONTRACT_VERSION } from "@dynamicagents/gates-core";
-import { channel } from "@dynamicagents/gates-core/worker";
+import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
+import { adapter } from "@dynamicagents/gates-core/worker";
 import {
   collectIfEventDrained,
   wakeTask
@@ -16,7 +16,7 @@ import {
   registerAgent,
   suspendForInput
 } from "@dynamicagents/gates-core/storage";
-import { slackChannel } from "./channel.js";
+import { slackAdapter } from "./adapter.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
 import { REACTION_SYNC_EVENT } from "./workflows/reaction-helpers.js";
@@ -30,7 +30,7 @@ useStorageReset();
 // The Slack adapter against core's contract, with only Slack's HTTP stubbed:
 // what core hands over arrives in Slack in the shape Slack needs. Core's own
 // conformance spec covers the contract's semantics against an in-memory
-// channel; these are the cases only a real Slack adapter can get wrong.
+// adapter; these are the cases only a real Slack adapter can get wrong.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,35 +54,35 @@ function captureSlack(ts = "1700.9"): SlackCall[] {
 
 const AUTHOR = { displayName: "Helper", iconUrl: "https://example.com/i.png" };
 
-describe("Slack channel: what it answers about Slack", () => {
-  it("is the channel core installs, at the contract version it was built for", () => {
-    expect(channel().name).toBe("slack");
-    expect(slackChannel.contractVersion).toBe(1);
+describe("Slack adapter: what it answers about Slack", () => {
+  it("is the adapter core installs, at the contract version it was built for", () => {
+    expect(adapter().name).toBe("slack");
+    expect(slackAdapter.contractVersion).toBe(1);
   });
 
   it("treats a D-prefixed channel as direct, and nothing else", () => {
-    expect(slackChannel.isDirect({ channelId: "D012" })).toBe(true);
-    expect(slackChannel.isDirect({ channelId: "C012" })).toBe(false);
-    expect(slackChannel.isDirect({ channelId: "G012" })).toBe(false);
+    expect(slackAdapter.isDirect({ channelId: "D012" })).toBe(true);
+    expect(slackAdapter.isDirect({ channelId: "C012" })).toBe(false);
+    expect(slackAdapter.isDirect({ channelId: "G012" })).toBe(false);
   });
 
   it("reads a message ts as the instant it names", () => {
-    expect(slackChannel.turnInstant({ messageId: "1719331800.123456" })).toBe(
+    expect(slackAdapter.turnInstant({ messageId: "1719331800.123456" })).toBe(
       "2024-06-25T16:10:00.123Z"
     );
   });
 
   it("defuses broadcast mentions in text and names, without a length cap", () => {
     const long = "x".repeat(20_000);
-    expect(slackChannel.sanitize(`<!channel> ${long}`)).toBe(`channel ${long}`);
-    expect(slackChannel.sanitizeName("  @here\n team ")).toBe("here team");
+    expect(slackAdapter.sanitize(`<!channel> ${long}`)).toBe(`channel ${long}`);
+    expect(slackAdapter.sanitizeName("  @here\n team ")).toBe("here team");
   });
 });
 
-describe("Slack channel: posting", () => {
+describe("Slack adapter: posting", () => {
   it("posts a reply at top level when replyThreadId is null", async () => {
     const calls = captureSlack();
-    await slackChannel.deliver(
+    await slackAdapter.deliver(
       { channelId: "C1", replyThreadId: null },
       { text: "done", author: AUTHOR }
     );
@@ -96,7 +96,7 @@ describe("Slack channel: posting", () => {
 
   it("posts a reply into its thread when replyThreadId is set", async () => {
     const calls = captureSlack();
-    await slackChannel.deliver(
+    await slackAdapter.deliver(
       { channelId: "C1", replyThreadId: "1700.1" },
       { text: "done", author: AUTHOR }
     );
@@ -106,12 +106,12 @@ describe("Slack channel: posting", () => {
   it("marks a failure as one, and says so when the agent explained nothing", async () => {
     const calls = captureSlack();
     const ref = { channelId: "C1", replyThreadId: null };
-    await slackChannel.deliver(ref, {
+    await slackAdapter.deliver(ref, {
       text: "it broke",
       author: AUTHOR,
       failure: { state: "failed" }
     });
-    await slackChannel.deliver(ref, {
+    await slackAdapter.deliver(ref, {
       text: "",
       author: AUTHOR,
       failure: { state: "rejected" }
@@ -127,7 +127,7 @@ describe("Slack channel: posting", () => {
 
   it("posts a gate notice under the app's own name", async () => {
     const calls = captureSlack();
-    await slackChannel.notify(
+    await slackAdapter.notify(
       { channelId: "C1", replyThreadId: "1700.1" },
       "hi"
     );
@@ -139,7 +139,7 @@ describe("Slack channel: posting", () => {
   it("throws when Slack refuses a reply, so core retries the delivery", async () => {
     stubSlack(() => ({ ok: false, error: "channel_not_found" }));
     await expect(
-      slackChannel.deliver(
+      slackAdapter.deliver(
         { channelId: "C1", replyThreadId: null },
         { text: "done", author: AUTHOR }
       )
@@ -147,7 +147,7 @@ describe("Slack channel: posting", () => {
   });
 });
 
-describe("Slack channel: human-in-the-loop prompts", () => {
+describe("Slack adapter: human-in-the-loop prompts", () => {
   async function seedTask(token: string): Promise<void> {
     await registerAgent({
       name: "asker",
@@ -224,7 +224,7 @@ describe("Slack channel: human-in-the-loop prompts", () => {
     "updates a %s prompt by its ts, controls gone, with its note",
     async (state, note) => {
       const calls = captureSlack();
-      await slackChannel.updateHumanPrompt(posted, state);
+      await slackAdapter.updateHumanPrompt(posted, state);
       expect(calls).toHaveLength(1);
       expect(calls[0].method).toBe("chat.update");
       expect(calls[0].body.get("ts")).toBe("1700.5");
@@ -236,7 +236,7 @@ describe("Slack channel: human-in-the-loop prompts", () => {
 
   it("shows an answered prompt with who answered and what", async () => {
     const calls = captureSlack();
-    await slackChannel.updateHumanPrompt(
+    await slackAdapter.updateHumanPrompt(
       {
         ...posted,
         answeredBy: "U_ANS",
@@ -257,7 +257,7 @@ describe("Slack channel: human-in-the-loop prompts", () => {
         ? { ok: false, error: "invalid_blocks" }
         : { ok: true };
     });
-    await slackChannel.updateHumanPrompt(
+    await slackAdapter.updateHumanPrompt(
       {
         ...posted,
         answeredBy: "U_ANS",
@@ -272,7 +272,7 @@ describe("Slack channel: human-in-the-loop prompts", () => {
   });
 });
 
-describe("Slack channel: the task ledger reaches the ReactionWorkflow", () => {
+describe("Slack adapter: the task ledger reaches the ReactionWorkflow", () => {
   function spyOnReaction() {
     const sendEvent = vi.fn(async () => {});
     const get = vi
@@ -326,22 +326,22 @@ describe("Slack channel: the task ledger reaches the ReactionWorkflow", () => {
       new Error("instance not found")
     );
     await expect(
-      slackChannel.taskLedgerChanged("Ev-gone", {})
+      slackAdapter.taskLedgerChanged("Ev-gone", {})
     ).resolves.toBeUndefined();
   });
 });
 
 describe("@dynamicagents/gates-core", () => {
-  it("resolves inside workerd at the channel contract this package targets", () => {
-    // A literal, not a reference: a channel here is written against one
+  it("resolves inside workerd at the adapter contract this package targets", () => {
+    // A literal, not a reference: an adapter here is written against one
     // contract, and a core that moved to another must fail this, not pass it.
-    expect(CHANNEL_CONTRACT_VERSION).toBe(1);
+    expect(ADAPTER_CONTRACT_VERSION).toBe(1);
   });
 
   it("is the contract the Slack adapter says it was written against", () => {
     // The adapter carries its own literal, which is what core's startup check
     // reads in a deployed gate. Against a core on another contract the two
     // differ, here and at that check.
-    expect(slackChannel.contractVersion).toBe(CHANNEL_CONTRACT_VERSION);
+    expect(slackAdapter.contractVersion).toBe(ADAPTER_CONTRACT_VERSION);
   });
 });

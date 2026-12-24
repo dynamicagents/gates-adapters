@@ -6,7 +6,7 @@ import { SlackConfigKeys } from "../../src/slack/db/models/configs.js";
 
 /**
  * The configuration accessors the Slack specs were written against, where
- * they live now: core owns the generic keys, the Slack channel its team
+ * they live now: core owns the generic keys, the Slack adapter its team
  * anchor. Only names move here, never values, so a spec reads the same table
  * rows it always did.
  */

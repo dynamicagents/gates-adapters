@@ -136,7 +136,7 @@ function reopenedBlocks(blocks: readonly unknown[], note: string): unknown[] {
  * modal carry none, so their prompt is left alone.
  *
  * Only once the agent has accepted (or refused) does the prompt show the answered
- * state, which core asks the channel for (`updateHumanPrompt`). If the answers
+ * state, which core asks the adapter for (`updateHumanPrompt`). If the answers
  * never got there, the claim is undone and the prompt comes back as it was
  * clicked, with a note — or, with no blocks to put back, its author is told
  * privately, with what they typed.
@@ -223,7 +223,7 @@ async function answerHitl(
   }
   // `answered`: delivered, refused (the answer stands, and the thread has been
   // told), or never delivered to a task that has since ended. Core has already
-  // asked the channel to show the prompt answered.
+  // asked the adapter to show the prompt answered.
 }
 
 /**

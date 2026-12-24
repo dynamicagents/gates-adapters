@@ -13,7 +13,7 @@
     // output declares a global `Env` built from this repo's test-only
     // `wrangler.jsonc`, so a stray `Env` reference would typecheck here and then
     // resolve to a consumer's bindings at their build. Without it the mistake
-    // fails here. A channel declares the bindings it reads structurally, on top
+    // fails here. An adapter declares the bindings it reads structurally, on top
     // of gates-core's `GateEnv`. `npm run types:check` keeps the flag honest.
     //
     // Committed, despite being generated: it is an input to `tsc` and to eslint's

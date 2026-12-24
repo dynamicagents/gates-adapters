@@ -1,19 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
 
-  // Test-only. `@dynamicagents/gates-channels` is a library and never deploys:
+  // Test-only. `@dynamicagents/gates-adapters` is a library and never deploys:
   // this config exists so `@cloudflare/vitest-plugin` has a Worker to bind and
   // `wrangler types` has a compatibility date to generate runtime types from.
   // It is outside the published tarball (`files` in `package.json`); the
   // deploying gate brings its own.
-  "name": "gates-channels-test",
+  "name": "gates-adapters-test",
   "main": "test/worker.ts",
-  // The deploying gate's date, so the specs run on the runtime a channel
+  // The deploying gate's date, so the specs run on the runtime an adapter
   // actually ships into.
   "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat"],
 
-  // Core's registry and the Slack channel's directory, under the bindings and
+  // Core's registry and the Slack adapter's directory, under the bindings and
   // the migration a deploying gate declares, served by the host Worker's
   // re-exports.
   "durable_objects": {

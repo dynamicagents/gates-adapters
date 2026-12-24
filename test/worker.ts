@@ -20,6 +20,6 @@ export {
 
 export default {
   async fetch(): Promise<Response> {
-    return new Response("gates-channels test host", { status: 404 });
+    return new Response("gates-adapters test host", { status: 404 });
   }
 } satisfies ExportedHandler;

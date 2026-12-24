@@ -1,7 +1,7 @@
 import { getConfig, setConfig } from "@dynamicagents/gates-core/storage";
 
 /**
- * The Slack channel's keys in core's configuration table, under names that do
+ * The Slack adapter's keys in core's configuration table, under names that do
  * not collide with core's own.
  */
 export const SlackConfigKeys = {

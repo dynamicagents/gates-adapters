@@ -10,8 +10,8 @@ export default {
   },
 
   exports: {
-    // One subpath per channel and no barrel, so a gate's bundle holds only the
-    // channel it imports.
+    // One subpath per adapter and no barrel, so a gate's bundle holds only the
+    // adapter it imports.
     forbidRootExport: true
   }
 };

@@ -14,7 +14,7 @@ const TEST_GATE_JWT_PRIVATE_KEY = JSON.stringify({
 });
 
 /**
- * Specs run inside workerd, not Node: a channel runs in the deploying
+ * Specs run inside workerd, not Node: an adapter runs in the deploying
  * gate's Worker, so its specs boot the same runtime. `test/worker.ts` is
  * the host Worker that owns the bindings `wrangler.jsonc` declares.
  */

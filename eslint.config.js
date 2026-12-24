@@ -27,25 +27,25 @@ export default tseslint.config(
         "error",
         {
           // The built-in agents run on the agent runtime and stay in the
-          // deploying gate. A published channel package that imported
+          // deploying gate. A published adapter package that imported
           // it would pull the runtime's release train into every gate.
           paths: [
             {
               name: "@dynamicagents/agents-core",
               message:
-                "A channel does not host agents: the built-ins live in the deploying gate."
+                "An adapter does not host agents: the built-ins live in the deploying gate."
             },
             {
               name: "@dynamicagents/core",
               message:
-                "A channel does not host agents: the built-ins live in the deploying gate."
+                "An adapter does not host agents: the built-ins live in the deploying gate."
             }
           ],
           patterns: [
             {
               group: ["@dynamicagents/agents-core/*", "@dynamicagents/core/*"],
               message:
-                "A channel does not host agents: the built-ins live in the deploying gate."
+                "An adapter does not host agents: the built-ins live in the deploying gate."
             }
           ]
         }

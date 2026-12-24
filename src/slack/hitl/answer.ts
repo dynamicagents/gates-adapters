@@ -102,7 +102,7 @@ export function readViewMeta(metadata: string | undefined): ViewMeta | null {
 
 /**
  * The inputs of a modal a button was clicked in, as a submission carries them.
- * The adapter reads them for a submission only; a click inside a modal carries
+ * The Chat SDK's Slack adapter reads them for a submission only; a click inside a modal carries
  * the same `view.state.values`, which Back keeps rather than lose.
  */
 export function viewValues(view: unknown): SlackViewStateValue[] {

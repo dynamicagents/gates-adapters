@@ -25,7 +25,7 @@ import {
   type AgentTaskRow,
   type ContextScope
 } from "@dynamicagents/gates-core/storage";
-import { channel, gateOptions } from "@dynamicagents/gates-core/worker";
+import { adapter, gateOptions } from "@dynamicagents/gates-core/worker";
 import { renderEditDiff } from "../util/text-diff.js";
 import { addReaction, postReply } from "../wrappers/slack.js";
 import { reactionInstanceId, STOP_REACTION } from "./reaction-helpers.js";
@@ -214,7 +214,7 @@ export async function dispatchMessage(
     }
     if (err instanceof BuiltinUnavailableError) {
       // A deployment error, not a transient one: a retry cannot find built-ins
-      // the channel does not declare.
+      // the adapter does not declare.
       console.error("[message] built-in agent unavailable", {
         agent: plan.agent.name,
         err: err.message
@@ -369,10 +369,10 @@ function payloadFor(
 ): DispatchPayload {
   // *Which* agent this is comes from `tenantId`, the same field the dispatcher
   // routes on; `kind` only says whether it is one of this Worker's own tenants,
-  // and the tenants it may name are the built-ins the installed channel declares.
+  // and the tenants it may name are the built-ins the installed adapter declares.
   let metadata: DispatchMetadata;
   const local = plan.agent.kind === "local";
-  const builtins = channel().builtins?.agents ?? [];
+  const builtins = adapter().builtins?.agents ?? [];
   if (local && builtins.some(({ name }) => name === plan.agent.tenantId)) {
     metadata = { agentKind: "local", tenant: plan.agent.tenantId };
   } else {

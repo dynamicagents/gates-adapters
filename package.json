@@ -1,24 +1,24 @@
 {
-  "name": "@dynamicagents/gates-channels",
+  "name": "@dynamicagents/gates-adapters",
   "version": "0.1.0",
-  "description": "The channels a Dynamic Agents gate implements, one subpath each, on @dynamicagents/gates-core. A gate implements exactly one.",
+  "description": "The adapters that connect a Dynamic Agents gate to a messaging platform, one subpath each, on @dynamicagents/gates-core. A gate runs exactly one.",
   "keywords": [
     "a2a",
     "ai-agents",
     "cloudflare-workers",
     "gate",
     "slack",
-    "channels"
+    "adapters"
   ],
   "license": "Apache-2.0",
   "author": "Dynamic Agents",
-  "homepage": "https://github.com/dynamicagents/gates-channels#readme",
+  "homepage": "https://github.com/dynamicagents/gates-adapters#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dynamicagents/gates-channels.git"
+    "url": "git+https://github.com/dynamicagents/gates-adapters.git"
   },
   "bugs": {
-    "url": "https://github.com/dynamicagents/gates-channels/issues"
+    "url": "https://github.com/dynamicagents/gates-adapters/issues"
   },
   "type": "module",
   "sideEffects": false,
