@@ -14,10 +14,7 @@ import {
   registerAgent,
   saveChannelNames
 } from "@dynamicagents/gates-core/storage";
-import {
-  setPublicUrl,
-  setAllowedRemoteAgentDomains
-} from "../../test/helpers/app-configs.js";
+import { setAllowedRemoteAgentDomains } from "@dynamicagents/gates-core/storage";
 import {
   createAgentTask,
   suspendForInput,
@@ -30,7 +27,7 @@ import {
   getHitlForm,
   cancelHitlFormsByToken
 } from "@dynamicagents/gates-core/storage";
-import { _resetIssuerCacheForTest } from "../../test/helpers/gate.js";
+import { TEAM_ID } from "../../test/helpers/gate.js";
 import { buildAgentCard } from "@dynamicagents/gates-core/a2a";
 import {
   BACK_ACTION,
@@ -50,7 +47,7 @@ import { HITL_RESPONSE_TYPE } from "@dynamicagents/gates-core/hitl";
 import { dataOf, partsText } from "@dynamicagents/gates-core/a2a";
 import { renderTurn, turnAuthorId } from "@dynamicagents/gates-core/dispatch";
 import { agentMessage, makeTask } from "../../test/helpers/a2a.js";
-import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
+import { handleSlackInteractivity as handle } from "./slack-interactivity-handler.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import {
   blocksText,
@@ -60,7 +57,10 @@ import {
 useStorageReset();
 
 const ENDPOINT = "https://remote.example.com/a2a";
-const ISSUER = "https://gw.example.com";
+const handleSlackInteractivity = (request: Request, ctx: ExecutionContext) =>
+  handle(request, ctx, TEAM_ID);
+
+const ISSUER = "https://gate.test";
 
 interface Captured {
   slackUpdates: URLSearchParams[];
@@ -287,8 +287,6 @@ async function seedParkedRequest(
 }
 
 beforeEach(async () => {
-  _resetIssuerCacheForTest();
-  await setPublicUrl(ISSUER);
   await setAllowedRemoteAgentDomains(["remote.example.com"]);
   await registerAgent({
     name: "remoteagent",
@@ -345,6 +343,22 @@ describe("handleSlackInteractivity", () => {
     const res = await handleSlackInteractivity(req, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
+  });
+
+  it("refuses an answer from another workspace, and leaves the prompt open", async () => {
+    await seedParkedRequest("req-1");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const ctx = createExecutionContext();
+    const res = await handleSlackInteractivity(
+      await interactivityRequest({
+        ...pickSubmission("req-1", "approve"),
+        team: { id: "T0000000000" }
+      }),
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(403);
+    expect((await getHitlForm("req-1"))?.status).toBe("awaiting");
   });
 
   it("claims an answer, updates Slack, and resumes the task", async () => {

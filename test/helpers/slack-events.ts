@@ -1,12 +1,13 @@
 import { STOP_REACTION } from "../../src/slack/stop-reaction.js";
 import { handleSlackEvent } from "../../src/slack/slack-webhook-handler.js";
+import { TEAM_ID } from "./gate.js";
 import { slackHeaders } from "./slack.js";
 
 const event = (eventId: string, inner: Record<string, unknown>): string =>
   JSON.stringify({
     type: "event_callback",
     event_id: eventId,
-    team_id: "T1",
+    team_id: TEAM_ID,
     event: inner
   });
 
@@ -68,7 +69,8 @@ export async function trigger(
       headers: headers ?? (await slackHeaders(body)),
       body
     }),
-    ctx
+    ctx,
+    TEAM_ID
   );
   await Promise.allSettled(waitUntilPromises);
   return res;

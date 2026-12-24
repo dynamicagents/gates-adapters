@@ -21,8 +21,8 @@ An adapter is everything about one platform people talk on: its ingress and sign
 check, its interactivity, how a reply and a prompt render, the names of its
 users. It lists the platform's channels too, and saves them in core, which keeps
 them for every gate. It implements `GateAdapter` from gates-core and never decides
-who may do what: the admin-channel check, which agent rows are built-ins, the
-verified origin and sanitising before storage stay in core.
+who may do what: the admin-channel check, which agent rows are built-ins, the gate's
+public origin and sanitising before storage stay in core.
 
 **What becomes of a message is core's.** Ingress puts a message, or a person's stop,
 in core's terms and hands it over with `receiveTurn` or `receiveStop`, from
@@ -64,7 +64,7 @@ Slack side of the gate:
 | ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`classify.ts`](src/slack/classify.ts), [`turn.ts`](src/slack/turn.ts) |
 | interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`                                           |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                               |
-| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                                                                 |
+| directory     | [`db/`](src/slack/db/) (names of users)                                                                                                  |
 | sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                      |
 | the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                           |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                    |
@@ -73,6 +73,11 @@ Slack side of the gate:
 `checkOptions` refuses a value that is not a Slack channel id, and that is all this
 package decides about it. Never look it up by name: a channel can be renamed, and another
 can take the name.
+
+**The workspace is an id the deploying gate configures too**, `slackAdapter`'s
+`teamId`. Every id a gate keeps belongs to that workspace, so a signed request that
+names another is refused (`isOtherTeam`), and reconcile saves no names when the bot
+token is another's. Never learn it from a request.
 
 **One rule for a message, wherever it was posted.** `classifyEvent`
 ([`src/slack/classify.ts`](src/slack/classify.ts)) reads a mention, a channel's

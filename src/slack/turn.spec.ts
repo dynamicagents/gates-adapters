@@ -12,7 +12,7 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { makeTask } from "../../test/helpers/a2a.js";
-import { setAllowedRemoteAgentDomains } from "../../test/helpers/app-configs.js";
+import { setAllowedRemoteAgentDomains } from "@dynamicagents/gates-core/storage";
 import { testEnv as env } from "../../test/helpers/env.js";
 import { choiceForm } from "../../test/helpers/hitl.js";
 import {
@@ -22,7 +22,6 @@ import {
   trigger
 } from "../../test/helpers/slack-events.js";
 import { upsertSlackUser } from "./db/models/users.js";
-import { _resetPublicUrlCacheForTest } from "./slack-webhook-handler.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import { feedText, inboundTurn } from "./turn.js";
 import type { ClassifiedMessageParams } from "./types.js";
@@ -219,7 +218,6 @@ describe("a message's life, as Slack shows it", () => {
   }
 
   beforeEach(async () => {
-    _resetPublicUrlCacheForTest();
     await registerAgent({
       name: AGENT,
       kind: "remote",

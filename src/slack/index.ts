@@ -15,17 +15,12 @@ export { slackEnv, type SlackEnv } from "./env.js";
 export { ReconcileWorkflow } from "./workflows/reconcile.js";
 export { SlackDirectory } from "./db/directory.js";
 
-// What the adapter keeps of its workspace: its users' names, and the team anchor.
+// What the adapter keeps of its workspace: its users' names.
 export {
   getSlackUserName,
   upsertSlackUser,
   type UpsertSlackUserInput
 } from "./db/models/users.js";
-export {
-  SlackConfigKeys,
-  getSlackTeamId,
-  setSlackTeamId
-} from "./db/models/configs.js";
 
 // Slack text: what a built-in that writes to Slack defangs with.
 export {

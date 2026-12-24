@@ -12,7 +12,6 @@ export interface ClassifiedMessageParams {
   threadTs: string;
   ts: string;
   userId: string;
-  teamId?: string;
   text: string;
   /** Set for edits/deletes: the message's prior text (transcript on delete). */
   prevText?: string;
@@ -32,7 +31,6 @@ export interface ClassifiedStopParams {
   ts: string;
   /** Slack user who added the reaction. */
   userId: string;
-  teamId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -43,9 +41,11 @@ export type Classification =
   | { kind: "challenge"; challenge: string }
   | { kind: "message"; params: ClassifiedMessageParams }
   /** Someone joined the workspace: their name is saved, and nothing else runs. */
-  | { kind: "user-joined"; user: UpsertSlackUserInput; teamId?: string }
+  | { kind: "user-joined"; user: UpsertSlackUserInput }
   | { kind: "cancel"; params: ClassifiedStopParams }
   | { kind: "ignore"; reason: string }
+  /** From a workspace this gate does not serve: refused, whatever it is. */
+  | { kind: "other-team" }
   /**
    * Malformed delivery — acked with a 4xx rather than a 200, so the failure is
    * visible in Slack's app dashboard instead of silently swallowed. Distinct from

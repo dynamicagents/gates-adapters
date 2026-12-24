@@ -29,8 +29,9 @@ import { slackAdapter } from "@dynamicagents/gates-adapters/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
 const gate = createGate<Env>({
-  adapter: slackAdapter({ builtins }),
+  adapter: slackAdapter({ teamId: env.SLACK_TEAM_ID, builtins }),
   options: {
+    publicOrigin: env.PUBLIC_ORIGIN,
     adminChannelId: env.ADMIN_CHANNEL_ID,
     hitlTtlSeconds: 7 * 24 * 60 * 60,
     defaultTaskDeadlineSeconds: 60 * 60,
@@ -68,17 +69,26 @@ export default {
   `app_mention` and as the channel's message, and the adapter counts it once.
 - `gate.scheduled` starts Slack's `ReconcileWorkflow`, which saves the names of the
   workspace's users and channels. Give the Worker a cron trigger for it, hourly say.
+- `teamId` is the id of the Slack workspace the gate serves: the `T…` in the address of
+  the workspace opened in a browser, after `app.slack.com/client/`. A gate serves one
+  workspace for good, so a request from another is refused.
 - `adminChannelId` is the Slack id of the admin channel. Whoever can post there
   administers the gate, so make it a private channel, create it before the first
   deploy, and invite the bot.
   Slack shows a channel's id in its details, at the end of the About tab. A
   channel's name in its place is refused at startup. A rename in Slack keeps the
   id, so it changes nothing here; moving the admin to another channel is a deploy.
-  The example reads it from a variable of the Worker:
+- `publicOrigin`, and the options after `adminChannelId`, are core's own: gates-core's
+  README has what each does. The example reads what differs from one environment to
+  the next from variables of the Worker:
 
   ```jsonc
   // wrangler.jsonc
-  "vars": { "ADMIN_CHANNEL_ID": "C0123456789" }
+  "vars": {
+    "PUBLIC_ORIGIN": "https://gate.example.com",
+    "SLACK_TEAM_ID": "T0123456789",
+    "ADMIN_CHANNEL_ID": "C0123456789"
+  }
   ```
 
 - The bindings the adapter reads are `SlackEnv`

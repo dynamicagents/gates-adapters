@@ -33,6 +33,9 @@ export function fakeBuiltins(
   };
 }
 
+/** The workspace the specs' gate serves. */
+export const TEAM_ID = "T0123456789";
+
 /** Core's options, whose admin channel is no Slack id, with one that is. */
 export const SLACK_GATE_OPTIONS = {
   ...TEST_GATE_OPTIONS,
@@ -51,16 +54,10 @@ export function installSlackGate(
   const builtins =
     config.builtins === undefined ? fakeBuiltins() : config.builtins;
   return createGate({
-    adapter: slackAdapter(builtins ? { builtins } : {}),
+    adapter: slackAdapter({
+      teamId: TEAM_ID,
+      ...(builtins ? { builtins } : {})
+    }),
     options: SLACK_GATE_OPTIONS
   });
-}
-
-/**
- * Forget the public origin dispatch memoized, as the Slack specs did before
- * the memo moved into core. Core clears it only with the gate, so this
- * installs a fresh default one; `test/setup.ts` already does before every case.
- */
-export function _resetIssuerCacheForTest(): void {
-  installSlackGate();
 }

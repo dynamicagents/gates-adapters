@@ -8,7 +8,7 @@ import type {
   SlackViewSubmissionPayload
 } from "@chat-adapter/slack/webhook";
 import { slackEnv } from "./env.js";
-import { guardTeamId } from "./slack-webhook-handler.js";
+import { isOtherTeam } from "./classify.js";
 import type { HitlAnswer } from "@dynamicagents/g2a-protocol";
 import {
   getHitlForm,
@@ -305,7 +305,7 @@ async function submitForm(
 
 /**
  * Slack Interactivity ingress (Request URL → `/slack/interactivity`). Verifies
- * the signature and team anchor exactly like the events handler, then routes
+ * the signature and the workspace exactly like the events handler, then routes
  * HITL interactions. All work runs off-path in `ctx.waitUntil` so Slack gets its
  * ack inside the 3s budget; a `view_submission` is answered on the path — an
  * empty 200 to close the modal, its errors, or a paged form's next page. Non-HITL
@@ -313,7 +313,8 @@ async function submitForm(
  */
 export async function handleSlackInteractivity(
   request: Request,
-  ctx: ExecutionContext
+  ctx: ExecutionContext,
+  teamId: string
 ): Promise<Response> {
   let rawBody: string;
   try {
@@ -329,9 +330,11 @@ export async function handleSlackInteractivity(
 
   const payload = parseSlackWebhookBody(rawBody, { headers: request.headers });
 
+  if ("teamId" in payload && isOtherTeam(payload.teamId, teamId)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
   if (payload.kind === "block_actions") {
-    const guard = await guardTeamId(payload.teamId);
-    if (guard) return guard;
     ctx.waitUntil(handleBlockActions(payload));
     return OK();
   }
@@ -340,8 +343,6 @@ export async function handleSlackInteractivity(
     payload.kind === "view_submission" &&
     payload.callbackId === FORM_CALLBACK_ID
   ) {
-    const guard = await guardTeamId(payload.teamId);
-    if (guard) return guard;
     return submitForm(payload, ctx);
   }
 

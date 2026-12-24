@@ -4,17 +4,9 @@ import {
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../test/helpers/env.js";
-import {
-  _resetAnchorCacheForTest,
-  _resetPublicUrlCacheForTest
-} from "./slack-webhook-handler.js";
+import { TEAM_ID } from "../../test/helpers/gate.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import { trigger as post } from "../../test/helpers/slack-events.js";
-import {
-  getConfig,
-  setConfig,
-  SystemConfigKeys
-} from "../../test/helpers/app-configs.js";
 import { getSlackUserName } from "./db/models/users.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import {
@@ -103,7 +95,7 @@ describe("message events", () => {
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvMention",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: {
         type: "app_mention",
         user: "U1",
@@ -201,7 +193,7 @@ describe("the 🛑 on the trigger message", () => {
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvReact",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: {
         type: "app_mention",
         user: "U1",
@@ -228,7 +220,7 @@ describe("the 🛑 on the trigger message", () => {
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvReactAddFail",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: {
         type: "app_mention",
         user: "U1",
@@ -250,7 +242,7 @@ describe("the 🛑 on the trigger message", () => {
       return JSON.stringify({
         type: "event_callback",
         event_id: eventId,
-        team_id: "T1",
+        team_id: TEAM_ID,
         event: {
           type: "message",
           channel_type: "channel",
@@ -336,7 +328,7 @@ describe("the 🛑 on the trigger message", () => {
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvJoinNoReact",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: { type: "team_join", user: { id: "U2", name: "newbie" } }
     });
     const res = await post(body);
@@ -356,7 +348,7 @@ describe("stop reaction (cancel)", () => {
     return JSON.stringify({
       type: "event_callback",
       event_id: over.eventId ?? "EvStop",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: {
         type: "reaction_added",
         user: over.user ?? "U2",
@@ -385,7 +377,7 @@ describe("stop reaction (cancel)", () => {
     // auth.test resolves the bot user id; a reaction by that same user is ours.
     stubSlack((method) =>
       method === "auth.test"
-        ? { ok: true, user_id: "UBOT", team_id: "T1" }
+        ? { ok: true, user_id: "UBOT", team_id: TEAM_ID }
         : { ok: true }
     );
     const create = spyWorkflow("CANCEL_WORKFLOW");
@@ -405,7 +397,7 @@ describe("membership events", () => {
       JSON.stringify({
         type: "event_callback",
         event_id: "EvTeam",
-        team_id: "T1",
+        team_id: TEAM_ID,
         event: {
           type: "team_join",
           user: { id: "U9", profile: { display_name: "New Bie" } }
@@ -467,7 +459,7 @@ describe("message edits", () => {
 
 describe("ignored events", () => {
   it("acks 200 for a slash command", async () => {
-    const body = "command=%2Ffoo&channel_id=C1&user_id=U1&team_id=T1&text=bar";
+    const body = `command=%2Ffoo&channel_id=C1&user_id=U1&team_id=${TEAM_ID}&text=bar`;
     const res = await post(body, {
       ...(await slackHeaders(body)),
       "Content-Type": "application/x-www-form-urlencoded"
@@ -485,7 +477,7 @@ describe("malformed envelopes", () => {
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
       type: "event_callback",
-      team_id: "T1",
+      team_id: TEAM_ID,
       event: {
         type: "app_mention",
         user: "U1",
@@ -584,156 +576,30 @@ describe("error handling", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Team-id guard
+// The workspace
 // ---------------------------------------------------------------------------
 
-describe("team guard", () => {
-  // These assert the guard, not what the event goes on to do, so the message
-  // workflow is stubbed: a real one would dispatch and post after the test.
-  beforeEach(() => spyWorkflow("MESSAGE_WORKFLOW"));
-
-  afterEach(() => {
-    // Storage is reset before each test (`useStorageReset()` above); only the
-    // isolate-level memo needs manual clearing.
-    _resetAnchorCacheForTest();
-  });
-
-  it("passes through when no anchor is stored (bootstrap grace window)", async () => {
-    // No anchor set — first event ever should be allowed.
-    const body = JSON.stringify({
+describe("another workspace's event", () => {
+  const delivery = (team?: string) =>
+    JSON.stringify({
       type: "event_callback",
-      event_id: "EvGrace",
-      team_id: "T_ANY",
-      event: {
-        type: "app_mention",
-        user: "U1",
-        text: "hi",
-        ts: "1.1",
-        channel: "C1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-  });
-
-  it("passes through when event team_id matches the pinned anchor", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_MATCH");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvMatch",
-      team_id: "T_MATCH",
-      event: {
-        type: "app_mention",
-        user: "U1",
-        text: "hi",
-        ts: "1.1",
-        channel: "C1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-  });
-
-  it("returns 403 when event team_id mismatches the pinned anchor", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_RIGHT");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvBad",
-      team_id: "T_WRONG",
-      event: {
-        type: "app_mention",
-        user: "U1",
-        text: "hi",
-        ts: "1.1",
-        channel: "C1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(403);
-  });
-
-  it("blocks a team_join with a mismatching team_id, and saves no name", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_RIGHT");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvBadTeamJoin",
-      team_id: "T_WRONG",
+      event_id: "EvJoin",
+      ...(team ? { team_id: team } : {}),
       event: { type: "team_join", user: { id: "U2", name: "stranger" } }
     });
-    const res = await post(body);
-    expect(res.status).toBe(403);
+
+  it("is refused, and changes nothing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post(delivery("T0000000000"))).status).toBe(403);
     expect(await getSlackUserName("U2")).toBeNull();
-  });
-
-  it("passes through when the event carries no team_id (skip-check path)", async () => {
-    // Anchor is pinned but event has no team_id — should still pass (Q6).
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_RIGHT");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvNoTeam",
-      // no team_id field at the envelope level
-      event: { type: "team_join", user: { id: "U2", name: "newbie" } }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(await getSlackUserName("U2")).toBe("newbie");
-  });
-
-  it("url_verification challenge is never blocked by the team guard", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_RIGHT");
-    const body = JSON.stringify({
-      type: "url_verification",
-      challenge: "abc_guard"
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    const json: { challenge: string } = await res.json();
-    expect(json.challenge).toBe("abc_guard");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Public-URL discovery — the JWT issuer/jku anchor is recorded only AFTER the
-// Slack signature is verified, so an unauthenticated caller can't poison it.
-// ---------------------------------------------------------------------------
-
-describe("public url discovery", () => {
-  afterEach(() => {
-    _resetPublicUrlCacheForTest();
-  });
-
-  it("persists the gate public origin after a verified request", async () => {
-    _resetPublicUrlCacheForTest();
-    const body = JSON.stringify({ type: "url_verification", challenge: "x" });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBe(
-      "https://example.com"
+    expect(error).toHaveBeenCalledWith(
+      "[gate] refused a request from another Slack workspace",
+      { from: "T0000000000", teamId: TEAM_ID }
     );
   });
 
-  it("tries again at the next request when it could not be stored", async () => {
-    _resetPublicUrlCacheForTest();
-    const body = JSON.stringify({ type: "url_verification", challenge: "x" });
-    vi.spyOn(env.GATE_REGISTRY, "getByName").mockImplementationOnce(() => {
-      throw new Error("registry unavailable");
-    });
-    await expect(post(body)).rejects.toThrow("registry unavailable");
-    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBeNull();
-
-    await post(body);
-
-    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBe(
-      "https://example.com"
-    );
-  });
-
-  it("does NOT persist the origin when the signature is invalid", async () => {
-    _resetPublicUrlCacheForTest();
-    const body = JSON.stringify({ type: "url_verification", challenge: "x" });
-    const bad = await slackHeaders(body, "wrong-secret");
-    const res = await post(body, bad);
-    expect(res.status).toBe(401);
-    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBeNull();
+  it("is one that names another, not one that names none", async () => {
+    expect((await post(delivery())).status).toBe(200);
+    expect(await getSlackUserName("U2")).toBe("stranger");
   });
 });

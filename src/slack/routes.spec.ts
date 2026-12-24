@@ -13,6 +13,7 @@ import {
 import { testEnv as env } from "../../test/helpers/env.js";
 import {
   SLACK_GATE_OPTIONS,
+  TEAM_ID,
   fakeBuiltins,
   installSlackGate
 } from "../../test/helpers/gate.js";
@@ -92,7 +93,7 @@ describe("a gate on the Slack adapter", () => {
     __resetGateForTests();
     expect(() =>
       createGate({
-        adapter: slackAdapter(),
+        adapter: slackAdapter({ teamId: TEAM_ID }),
         options: {
           ...SLACK_GATE_OPTIONS,
           adminChannelId: adminChannelId as string
@@ -107,20 +108,35 @@ describe("a gate on the Slack adapter", () => {
     (adminChannelId) => {
       __resetGateForTests();
       createGate({
-        adapter: slackAdapter(),
+        adapter: slackAdapter({ teamId: TEAM_ID }),
         options: { ...SLACK_GATE_OPTIONS, adminChannelId }
       });
       expect(gateOptions().adminChannelId).toBe(adminChannelId);
     }
   );
 
-  it("starts Reconcile on the cron", async () => {
+  // A gate that waited for another workspace's events would refuse all of its own.
+  it.each([
+    "acme",
+    "acme.slack.com",
+    "T",
+    "T012",
+    "E0123456789",
+    "",
+    undefined
+  ])("refuses teamId = %j", (teamId) => {
+    expect(() => slackAdapter({ teamId: teamId as string })).toThrow(
+      GateSetupError
+    );
+  });
+
+  it("starts Reconcile on the cron, for the workspace it serves", async () => {
     const gate = installSlackGate();
     const reconcile = vi
       .spyOn(env.RECONCILE_WORKFLOW, "create")
       .mockResolvedValue({ id: "r" } as WorkflowInstance);
     await gate.scheduled({} as ScheduledController, env, ctx);
-    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(reconcile.mock.calls).toEqual([[{ params: { teamId: TEAM_ID } }]]);
   });
 
   it("logs a Reconcile that will not start: the next tick starts another", async () => {

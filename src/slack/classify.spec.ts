@@ -1,6 +1,7 @@
 import { parseSlackWebhookBody } from "@chat-adapter/slack/webhook";
 import { describe, expect, it } from "vitest";
 import { classifyEvent } from "./classify.js";
+import { TEAM_ID } from "../../test/helpers/gate.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import type { Classification } from "./types.js";
 
@@ -9,7 +10,8 @@ function classify(body: unknown): Classification {
   return classifyEvent(
     parseSlackWebhookBody(JSON.stringify(body), {
       headers: { "content-type": "application/json" }
-    })
+    }),
+    TEAM_ID
   );
 }
 
@@ -17,7 +19,7 @@ const deliver = (event: Record<string, unknown>, eventId = "Ev1") =>
   classify({
     type: "event_callback",
     event_id: eventId,
-    team_id: "T1",
+    team_id: TEAM_ID,
     event
   });
 
@@ -43,7 +45,6 @@ describe.each(PLACES)("a message in %s", (_where, at) => {
         threadTs: TS,
         ts: TS,
         userId: "U1",
-        teamId: "T1",
         text: "hello"
       }
     });
@@ -85,7 +86,6 @@ describe.each(PLACES)("a message in %s", (_where, at) => {
         threadTs: "1690000000.000001",
         ts: TS,
         userId: "U1",
-        teamId: "T1",
         text: "new",
         editKind: "edited",
         prevText: "hello"
@@ -219,8 +219,7 @@ describe("a reaction", () => {
         eventId: "Ev1",
         channelId: "C1",
         ts: TS,
-        userId: "U2",
-        teamId: "T1"
+        userId: "U2"
       }
     });
   });
@@ -244,8 +243,7 @@ describe("someone joining the workspace", () => {
       deliver({ type: "team_join", user: { id: "U9", name: "nb", profile } })
     ).toEqual({
       kind: "user-joined",
-      user: { slackUserId: "U9", displayName: "New Bie" },
-      teamId: "T1"
+      user: { slackUserId: "U9", displayName: "New Bie" }
     });
   });
 

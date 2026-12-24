@@ -6,7 +6,6 @@ import {
   saveChannelNames,
   type ChannelName
 } from "@dynamicagents/gates-core/storage";
-import { getSlackTeamId, setSlackTeamId } from "../db/models/configs.js";
 import {
   iterateSlackUsers,
   iterateSlackChannels,
@@ -16,12 +15,9 @@ import {
 export interface ReconcileResult {
   channelsUpserted: number;
   usersUpserted: number;
-  /** True only when the Slack team_id anchor was pinned for the first time. */
-  teamIdBootstrapped: boolean;
 }
 
-export interface TeamIdAnchorResult {
-  teamIdBootstrapped: boolean;
+export interface TeamCheckResult {
   drifted: boolean;
 }
 
@@ -33,44 +29,26 @@ export interface UserSyncResult {
   usersUpserted: number;
 }
 
-type ReconcileWorkflowPayload = Record<string, never>;
+export interface ReconcilePayload {
+  /** The workspace the gate serves. */
+  teamId: string;
+}
 
 /**
- * Team-id anchor — Trust-On-First-Use (TOFU). On mismatch, log loudly and
- * abort reconcile without throwing so Workflow retries are not wasted.
+ * Whether the bot token is of a workspace other than `teamId`. Its channels and
+ * users would be saved over the gate's own, so reconcile stops there: logged and not
+ * thrown, since no retry would mend it.
  */
-export async function anchorTeamId(): Promise<TeamIdAnchorResult> {
-  const result: TeamIdAnchorResult = {
-    teamIdBootstrapped: false,
-    drifted: false
-  };
-
+export async function checkTeam(teamId: string): Promise<TeamCheckResult> {
   const { teamId: liveTeamId } = await getBotInfo();
-  if (!liveTeamId) return result;
-
-  const pinned = await getSlackTeamId();
-  if (pinned === null) {
-    await setSlackTeamId(liveTeamId);
-    result.teamIdBootstrapped = true;
-    console.log("[reconcile] Slack team_id anchored (first run)", {
-      teamId: liveTeamId
-    });
-    return result;
-  }
-
-  if (pinned !== liveTeamId) {
-    result.drifted = true;
-    console.error(
-      `[reconcile] FATAL: bot token has drifted to a different Slack workspace. ` +
-        `This worker's state is permanently bound to team_id=${pinned}. ` +
-        `All channel IDs, user IDs, and auth assumptions belong to that workspace. ` +
-        `Continuing would silently corrupt the registry. ` +
-        `Deploy a brand-new Worker for the new workspace — see README for migration guidance.`,
-      { pinned, liveTeamId }
-    );
-  }
-
-  return result;
+  if (!liveTeamId || liveTeamId === teamId) return { drifted: false };
+  console.error(
+    "[reconcile] the bot token belongs to another Slack workspace than the gate's " +
+      "teamId, so no names were saved. A gate serves one workspace for good: deploy a " +
+      "new Worker for another",
+    { teamId, liveTeamId }
+  );
+  return { drifted: true };
 }
 
 /** Save every named Slack channel's name in core from a single conversations.list pass. */
@@ -96,16 +74,12 @@ export async function syncUsers(): Promise<UserSyncResult> {
 /** Durable, retriable reconcile runner with granular retry boundaries. */
 export class ReconcileWorkflow extends WorkflowEntrypoint<
   SlackEnv,
-  ReconcileWorkflowPayload
+  ReconcilePayload
 > {
-  async run(
-    event: WorkflowEvent<ReconcileWorkflowPayload>,
-    step: WorkflowStep
-  ) {
+  async run(event: WorkflowEvent<ReconcilePayload>, step: WorkflowStep) {
     const result: ReconcileResult = {
       channelsUpserted: 0,
-      usersUpserted: 0,
-      teamIdBootstrapped: false
+      usersUpserted: 0
     };
 
     // Wrap the whole run so a failing step surfaces with detail. Without this,
@@ -115,9 +89,10 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
     // and on missing scopes — those are the usual culprits and are otherwise
     // invisible. We log the real cause, then rethrow to preserve retry/backoff.
     try {
-      const anchor = await step.do("anchor-team-id", () => anchorTeamId());
-      result.teamIdBootstrapped = anchor.teamIdBootstrapped;
-      if (anchor.drifted) return result;
+      const team = await step.do("anchor-team-id", () =>
+        checkTeam(event.payload.teamId)
+      );
+      if (team.drifted) return result;
 
       const channels = await step.do("sync-channels", () => syncChannels());
       result.channelsUpserted = channels.channelsUpserted;

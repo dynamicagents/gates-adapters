@@ -1,17 +1,13 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
-import { anchorTeamId, syncChannels, syncUsers } from "./reconcile.js";
+import { checkTeam, syncChannels, syncUsers } from "./reconcile.js";
 import { getSlackUserName, upsertSlackUser } from "../db/models/users.js";
 import {
   getChannelName,
   saveChannelNames
 } from "@dynamicagents/gates-core/storage";
-import {
-  getConfig,
-  setConfig,
-  SystemConfigKeys
-} from "../../../test/helpers/app-configs.js";
+import { TEAM_ID } from "../../../test/helpers/gate.js";
 import { _resetBotInfoCacheForTest } from "../wrappers/slack.js";
 
 useStorageReset();
@@ -19,80 +15,32 @@ useStorageReset();
 afterEach(() => vi.unstubAllGlobals());
 
 // ---------------------------------------------------------------------------
-// anchorTeamId
+// checkTeam
 // ---------------------------------------------------------------------------
 
-describe("anchorTeamId", () => {
-  beforeEach(() => {
-    // Storage is reset before each test (`useStorageReset()` above); only the
-    // isolate-level bot-info cache needs manual clearing.
-    _resetBotInfoCacheForTest();
-  });
+describe("checkTeam", () => {
+  // Kept for the isolate's life, and each case has a token of its own.
+  beforeEach(() => _resetBotInfoCacheForTest());
 
-  const baseStub = (method: string) => {
-    if (method === "users.list") return { ok: true, members: [] };
-    if (method === "conversations.list") return { ok: true, channels: [] };
-    return { ok: true };
-  };
+  const tokenOf = (team?: string) =>
+    stubSlack(() => ({ ok: true, user_id: "UBOT", team_id: team }));
 
-  it("pins the team_id on the first run", async () => {
-    stubSlack((method) => {
-      if (method === "auth.test")
-        return { ok: true, user_id: "UBOT", team_id: "T_FIRST" };
-      return baseStub(method);
-    });
-    const r = await anchorTeamId();
-    expect(r.teamIdBootstrapped).toBe(true);
-    expect(r.drifted).toBe(false);
-    expect(await getConfig(SystemConfigKeys.SLACK_TEAM_ID)).toBe("T_FIRST");
-  });
+  it.each([TEAM_ID, undefined])(
+    "takes a bot token whose workspace is %s",
+    async (team) => {
+      tokenOf(team);
+      expect(await checkTeam(TEAM_ID)).toEqual({ drifted: false });
+    }
+  );
 
-  it("is a no-op on a subsequent call with the same team_id", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_STABLE");
-    stubSlack((method) => {
-      if (method === "auth.test")
-        return { ok: true, user_id: "UBOT", team_id: "T_STABLE" };
-      return baseStub(method);
-    });
-    const r = await anchorTeamId();
-    expect(r.teamIdBootstrapped).toBe(false);
-    expect(r.drifted).toBe(false);
-    expect(await getConfig(SystemConfigKeys.SLACK_TEAM_ID)).toBe("T_STABLE");
-  });
-
-  it("reports drift and does NOT overwrite the anchor on mismatch", async () => {
-    await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_ORIGINAL");
-    const calledMethods: string[] = [];
-    stubSlack((method) => {
-      calledMethods.push(method);
-      if (method === "auth.test")
-        return { ok: true, user_id: "UBOT", team_id: "T_DRIFTED" };
-      return { ok: true, members: [], channels: [] };
-    });
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const r = await anchorTeamId();
-    expect(r.drifted).toBe(true);
-    expect(r.teamIdBootstrapped).toBe(false);
-    // Anchor is preserved — never overwritten
-    expect(await getConfig(SystemConfigKeys.SLACK_TEAM_ID)).toBe("T_ORIGINAL");
-    // anchorTeamId only calls auth.test — no further Slack calls
-    expect(calledMethods.filter((m) => m !== "auth.test")).toHaveLength(0);
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("drifted to a different Slack workspace"),
-      expect.objectContaining({ pinned: "T_ORIGINAL", liveTeamId: "T_DRIFTED" })
+  it("says when the bot token is another workspace's", async () => {
+    tokenOf("T0000000000");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await checkTeam(TEAM_ID)).toEqual({ drifted: true });
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("belongs to another Slack workspace"),
+      { teamId: TEAM_ID, liveTeamId: "T0000000000" }
     );
-    errorSpy.mockRestore();
-  });
-
-  it("skips pinning when auth.test returns no team_id", async () => {
-    stubSlack((method) => {
-      if (method === "auth.test") return { ok: true, user_id: "UBOT" };
-      return baseStub(method);
-    });
-    const r = await anchorTeamId();
-    expect(r.teamIdBootstrapped).toBe(false);
-    expect(r.drifted).toBe(false);
-    expect(await getConfig(SystemConfigKeys.SLACK_TEAM_ID)).toBeNull();
   });
 });
 

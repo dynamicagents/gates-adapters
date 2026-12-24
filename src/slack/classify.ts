@@ -21,6 +21,23 @@ const POSTED_SUBTYPES = new Set([
   "me_message"
 ]);
 
+/**
+ * Whether a payload came from a workspace other than `teamId`, the one the gate
+ * serves: its channels and people are not this gate's, so nothing of it is
+ * acted on. One that names no workspace is not another's.
+ */
+export function isOtherTeam(
+  from: string | null | undefined,
+  teamId: string
+): boolean {
+  if (!from || from === teamId) return false;
+  console.error("[gate] refused a request from another Slack workspace", {
+    from,
+    teamId
+  });
+  return true;
+}
+
 /** An Events API delivery, however far the Chat SDK's parser typed it. */
 function deliveryOf(payload: SlackWebhookPayload) {
   if (payload.kind === "app_mention" || payload.kind === "direct_message") {
@@ -42,9 +59,13 @@ function deliveryOf(payload: SlackWebhookPayload) {
  * The Chat SDK types a mention and a direct message, and hands everything else
  * over as `unsupported` with its envelope, a channel's message included. The two
  * typed ones carry the event they were read from, so all of them are read here
- * from the event Slack sent, by the same rules.
+ * from the event Slack sent, by the same rules. `teamId` is the workspace the gate
+ * serves.
  */
-export function classifyEvent(payload: SlackWebhookPayload): Classification {
+export function classifyEvent(
+  payload: SlackWebhookPayload,
+  teamId: string
+): Classification {
   if (payload.kind === "url_verification") {
     return { kind: "challenge", challenge: payload.challenge };
   }
@@ -54,15 +75,16 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       `not an event: ${payload.kind === "unsupported" ? payload.type : payload.kind}`
     );
   }
+  if (isOtherTeam(delivery.teamId, teamId)) return { kind: "other-team" };
   // What the gate does once per event hangs on its id, so a delivery without one
   // is refused rather than given a made-up id that a retry of it would miss.
-  const { event, eventId, teamId } = delivery;
+  const { event, eventId } = delivery;
   if (!eventId) return { kind: "invalid", reason: "event without an event id" };
 
   switch (event.type) {
     case "app_mention":
     case "message":
-      return classifyMessage(event, eventId, teamId);
+      return classifyMessage(event, eventId);
     case "reaction_added": {
       if (event.reaction !== STOP_REACTION) return ignore("another reaction");
       const item = record(event.item);
@@ -73,7 +95,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
         return ignore("incomplete stop reaction");
       return {
         kind: "cancel",
-        params: { eventId, channelId, ts, userId, teamId }
+        params: { eventId, channelId, ts, userId }
       };
     }
     case "team_join": {
@@ -90,8 +112,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       }
       return {
         kind: "user-joined",
-        user: { slackUserId, displayName },
-        teamId
+        user: { slackUserId, displayName }
       };
     }
     default:
@@ -109,11 +130,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
  * agents that answer each other would never stop. An edit says whose it is on the
  * message inside it, so the gate's own edit of a prompt is caught there.
  */
-function classifyMessage(
-  event: SlackRecord,
-  eventId: string,
-  teamId: string | undefined
-): Classification {
+function classifyMessage(event: SlackRecord, eventId: string): Classification {
   const subtype = str(event.subtype);
   const editKind =
     subtype === "message_changed"
@@ -158,7 +175,6 @@ function classifyMessage(
       threadTs: str(message.thread_ts) ?? str(prev.thread_ts) ?? ts,
       ts,
       userId,
-      teamId,
       text,
       ...(editKind ? { editKind, prevText } : {})
     }

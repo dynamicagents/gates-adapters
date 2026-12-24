@@ -109,8 +109,26 @@ function assertAdminChannelId({ adminChannelId }: GateOptions): void {
   );
 }
 
+/** A workspace's id: never its name or its `slack.com` address. */
+const SLACK_TEAM_ID = /^T[A-Z0-9]{8,}$/;
+
+function assertTeamId(teamId: string): void {
+  if (SLACK_TEAM_ID.test(teamId)) return;
+  throw new GateSetupError(
+    "slackAdapter teamId must be a Slack workspace id, such as T0123456789, got " +
+      `${JSON.stringify(teamId)}. It is in the address of the workspace opened in a ` +
+      "browser, after app.slack.com/client/"
+  );
+}
+
 /** What the deploying gate gives the Slack adapter. */
 export interface SlackAdapterConfig<Env extends SlackEnv = SlackEnv> {
+  /**
+   * The id of the workspace the gate serves (`T…`). A gate is bound to one for
+   * good, since every channel and user id it keeps is that workspace's: a request
+   * from another is refused, and a bot token of another saves no names.
+   */
+  teamId: string;
   /**
    * The built-in agents the gate hosts, if any. They run on the agent
    * runtime, which this package never imports, so the deploying Worker builds
@@ -121,11 +139,14 @@ export interface SlackAdapterConfig<Env extends SlackEnv = SlackEnv> {
 
 /**
  * The Slack adapter: what core asks of Slack, answered with the Slack code this
- * package carries. The deploying gate installs it with core's `createGate`.
+ * package carries. The deploying gate installs it with core's `createGate`. Throws a
+ * `GateSetupError` for a `teamId` that is not a workspace id.
  */
 export function slackAdapter<Env extends SlackEnv = SlackEnv>(
-  config: SlackAdapterConfig<Env> = {}
+  config: SlackAdapterConfig<Env>
 ): GateAdapter<Env> {
+  const { teamId } = config;
+  assertTeamId(teamId);
   return defineAdapter<Env>({
     name: "slack",
     // The adapter contract this adapter is written against, as a literal. Left
@@ -207,7 +228,9 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     // reality. Logged, not rethrown: a failed run retries on the next tick.
     async scheduled(_controller, env) {
       try {
-        const instance = await env.RECONCILE_WORKFLOW.create({});
+        const instance = await env.RECONCILE_WORKFLOW.create({
+          params: { teamId }
+        });
         console.log("Reconciliation workflow triggered", { id: instance.id });
       } catch (err) {
         console.error("Reconciliation failed", err);
@@ -215,7 +238,7 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     },
 
     checkOptions: assertAdminChannelId,
-    routes: (request, _env, ctx) => slackRoutes(request, ctx),
+    routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId),
     ...(config.builtins ? { builtins: config.builtins } : {})
   });
 }
