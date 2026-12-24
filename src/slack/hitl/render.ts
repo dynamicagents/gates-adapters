@@ -321,10 +321,14 @@ function optionList(options: readonly HitlOption[]): string {
     .join("\n\n");
 }
 
-/** A link a person can open — only an https one, and only as itself. */
+/**
+ * A link a person can open, only an https one, reading as what it asks of
+ * them rather than as itself: an agent's link carries a token too long to read.
+ * An approval is asked of a document.
+ */
 function artifactLink(url: string): string {
   return /^https:\/\/[^\s<>|]+$/.test(url)
-    ? `:page_facing_up: <${url}>`
+    ? `:page_facing_up: <${url}|Review Document>`
     : escapeMrkdwn(url);
 }
 

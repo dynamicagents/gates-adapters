@@ -285,7 +285,7 @@ describe("the open prompt", () => {
     const view = formView(request);
     expect(viewViolations(view)).toEqual([]);
     expect(blocksText(view.blocks as unknown[])).toContain(
-      "<https://agents.example/a/tok>"
+      ":page_facing_up: <https://agents.example/a/tok|Review Document>"
     );
     expect(
       inputsOf(view).map((b) => [b.block_id, b.element.type, b.label.text])
