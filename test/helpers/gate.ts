@@ -3,7 +3,8 @@ import {
   TEST_GATE_OPTIONS,
   __resetGateForTests
 } from "@dynamicagents/gates-core/testing";
-import { createSlackGate, type SlackGate } from "../../src/slack/entry.js";
+import { createGate, type Gate } from "@dynamicagents/gates-core/worker";
+import { slackAdapter } from "../../src/slack/adapter.js";
 import type { SlackEnv } from "../../src/slack/env.js";
 
 /**
@@ -45,13 +46,13 @@ export const SLACK_GATE_OPTIONS = {
  */
 export function installSlackGate(
   config: { builtins?: AdapterBuiltins<SlackEnv> | null } = {}
-): SlackGate {
+): Gate<SlackEnv> {
   __resetGateForTests();
   const builtins =
     config.builtins === undefined ? fakeBuiltins() : config.builtins;
-  return createSlackGate<SlackEnv>({
-    options: SLACK_GATE_OPTIONS,
-    ...(builtins ? { builtins } : {})
+  return createGate({
+    adapter: slackAdapter(builtins ? { builtins } : {}),
+    options: SLACK_GATE_OPTIONS
   });
 }
 

@@ -18,25 +18,25 @@ npm install @dynamicagents/gates-core @dynamicagents/gates-adapters
 
 ## Slack
 
-`createSlackGate` installs gates-core with the Slack adapter and returns the
-Worker's handlers. Call it once, at the top level of the Worker's entry module,
-so Workflow and Durable Object isolates that load the same module install it
-too:
+`slackAdapter` is what gates-core's `createGate` installs. Call both once, at the top
+level of the Worker's entry module, so Workflow and Durable Object isolates that
+load the same module install the gate too:
 
 ```ts
 import { env } from "cloudflare:workers";
-import { createSlackGate } from "@dynamicagents/gates-adapters/slack";
+import { createGate } from "@dynamicagents/gates-core/worker";
+import { slackAdapter } from "@dynamicagents/gates-adapters/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
-const gate = createSlackGate<Env>({
+const gate = createGate<Env>({
+  adapter: slackAdapter({ builtins }),
   options: {
     adminChannelId: env.ADMIN_CHANNEL_ID,
     hitlTtlSeconds: 7 * 24 * 60 * 60,
     defaultTaskDeadlineSeconds: 60 * 60,
     taskRetentionSeconds: 30 * 24 * 60 * 60,
     defaultContextScope: "channel"
-  },
-  builtins
+  }
 });
 
 // The runtime resolves each Workflow's and Durable Object's `class_name` from the
@@ -58,10 +58,14 @@ export default {
 } satisfies ExportedHandler<Env>;
 ```
 
-- `gate.fetch` serves core's routes (the public JWKS, the agents' push callback,
-  the built-ins' own routes), then Slack's `POST /slack/events` and
-  `POST /slack/interactivity`, then 404. `gate.handle` is the same without the
-  404, for an entry module with routes of its own.
+- `gate.fetch` serves core's routes and the built-ins' own, then Slack's
+  `POST /slack/events` and `POST /slack/interactivity`: the Slack app's two request
+  URLs.
+- The Slack app subscribes to these bot events: `app_mention` and `message.channels`
+  for what people post in channels, `message.groups` for private ones, `message.im`
+  for direct messages, `reaction_added` for the 🛑 that stops an agent, and
+  `team_join` for a new person's name. Slack tells of a mention twice, as
+  `app_mention` and as the channel's message, and the adapter counts it once.
 - `gate.scheduled` starts Slack's `ReconcileWorkflow`, which saves the names of the
   workspace's users and channels. Give the Worker a cron trigger for it, hourly say.
 - `adminChannelId` is the Slack id of the admin channel. Whoever can post there

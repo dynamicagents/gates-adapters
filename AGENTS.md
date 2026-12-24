@@ -40,7 +40,7 @@ decides nothing by any of it.
 
 **An adapter never imports `@dynamicagents/agents-core`.** The built-in agents run on
 the agent runtime, so they stay in the deploying gate, which builds an
-`AdapterBuiltins` and passes it to `createSlackGate`. A published adapter that
+`AdapterBuiltins` and passes it to `slackAdapter`. A published adapter that
 imported the runtime would pull the agent side's release train into every gate.
 The `no-restricted-imports` rule in [`eslint.config.js`](eslint.config.js)
 holds that line. For the same reason, specs that drive the real built-in agents
@@ -54,12 +54,13 @@ holds only the adapter it imports.
 
 ## The Slack adapter
 
-The adapter is [`src/slack/adapter.ts`](src/slack/adapter.ts) and the factory
-that installs it with core is [`src/slack/entry.ts`](src/slack/entry.ts). The
-rest of `src/slack/` is the Slack side of the gate:
+The adapter is `slackAdapter`, in [`src/slack/adapter.ts`](src/slack/adapter.ts),
+which a deploying gate passes to core's `createGate`. The rest of `src/slack/` is the
+Slack side of the gate:
 
 | area          | where                                                                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| routes        | [`routes.ts`](src/slack/routes.ts)                                                                                                       |
 | ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`classify.ts`](src/slack/classify.ts), [`turn.ts`](src/slack/turn.ts) |
 | interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`                                           |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                               |
@@ -68,9 +69,9 @@ rest of `src/slack/` is the Slack side of the gate:
 | the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                           |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                    |
 
-**The admin channel is an id the deploying gate configures.** `createSlackGate`
-refuses a value that is not a Slack channel id, and that is all this package
-decides about it. Never look it up by name: a channel can be renamed, and another
+**The admin channel is an id the deploying gate configures.** The adapter's
+`checkOptions` refuses a value that is not a Slack channel id, and that is all this
+package decides about it. Never look it up by name: a channel can be renamed, and another
 can take the name.
 
 **One rule for a message, wherever it was posted.** `classifyEvent`

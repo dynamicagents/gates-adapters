@@ -7,6 +7,7 @@ import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
 import {
   GateSetupError,
   adapter,
+  createGate,
   gateOptions
 } from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
@@ -15,7 +16,7 @@ import {
   fakeBuiltins,
   installSlackGate
 } from "../../test/helpers/gate.js";
-import { createSlackGate } from "./entry.js";
+import { slackAdapter } from "./adapter.js";
 
 useStorageReset();
 
@@ -23,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("createSlackGate", () => {
+describe("a gate on the Slack adapter", () => {
   const ctx = {
     waitUntil: () => {},
     passThroughOnException: () => {}
@@ -52,7 +53,6 @@ describe("createSlackGate", () => {
     }
 
     const other = new Request("https://gw.example.com/elsewhere");
-    expect(await gate.handle(other, env, ctx)).toBeNull();
     expect((await gate.fetch(other, env, ctx)).status).toBe(404);
   });
 
@@ -91,7 +91,8 @@ describe("createSlackGate", () => {
   ])("refuses adminChannelId = %j, and installs nothing", (adminChannelId) => {
     __resetGateForTests();
     expect(() =>
-      createSlackGate({
+      createGate({
+        adapter: slackAdapter(),
         options: {
           ...SLACK_GATE_OPTIONS,
           adminChannelId: adminChannelId as string
@@ -105,7 +106,10 @@ describe("createSlackGate", () => {
     "takes %s as the admin channel",
     (adminChannelId) => {
       __resetGateForTests();
-      createSlackGate({ options: { ...SLACK_GATE_OPTIONS, adminChannelId } });
+      createGate({
+        adapter: slackAdapter(),
+        options: { ...SLACK_GATE_OPTIONS, adminChannelId }
+      });
       expect(gateOptions().adminChannelId).toBe(adminChannelId);
     }
   );

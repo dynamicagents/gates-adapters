@@ -1,17 +1,12 @@
 /**
  * `@dynamicagents/gates-adapters/slack`: the Slack adapter for a gate built on
- * `@dynamicagents/gates-core`. A deploying gate calls
- * {@link createSlackGate} at the top level of its entry module and re-exports
- * the Workflow and Durable Object classes of both packages; the rest is what that gate's own
- * code (its built-in agents) reads of the Slack side.
+ * `@dynamicagents/gates-core`. A deploying gate passes {@link slackAdapter} to
+ * core's `createGate` at the top level of its entry module and re-exports the
+ * Workflow and Durable Object classes of both packages; the rest is what that
+ * gate's own code (its built-in agents) reads of the Slack side.
  */
 
-export {
-  createSlackGate,
-  type SlackGate,
-  type SlackGateConfig
-} from "./entry.js";
-export { slackAdapter } from "./adapter.js";
+export { slackAdapter, type SlackAdapterConfig } from "./adapter.js";
 export { slackEnv, type SlackEnv } from "./env.js";
 
 // The classes the runtime looks up by name, for an entry module to re-export:

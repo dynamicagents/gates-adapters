@@ -1,10 +1,13 @@
 import {
   defineAdapter,
+  type AdapterBuiltins,
   type GateAdapter,
+  type GateOptions,
   type HitlPromptState,
   type PostedHitlForm
 } from "@dynamicagents/gates-core";
 import { answersText } from "@dynamicagents/gates-core/hitl";
+import { GateSetupError } from "@dynamicagents/gates-core/worker";
 import type { SlackEnv } from "./env.js";
 import {
   answeredBlocks,
@@ -15,6 +18,7 @@ import {
   resolvedBlocks
 } from "./hitl/render.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
+import { slackRoutes } from "./routes.js";
 import { sanitizeSlackText } from "./util/slack-text.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import {
@@ -88,96 +92,130 @@ async function showAnswered(form: PostedHitlForm): Promise<void> {
   }
 }
 
+/** `C…` for a channel, `G…` for some older private ones: never a name's shape. */
+const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]{8,}$/;
+
+/**
+ * Refuse an admin channel that is not a Slack channel id. A channel's name in its
+ * place would match no channel, and so leave the admin agent unreachable with
+ * nothing to say why.
+ */
+function assertAdminChannelId({ adminChannelId }: GateOptions): void {
+  if (SLACK_CHANNEL_ID.test(adminChannelId)) return;
+  throw new GateSetupError(
+    "gate option adminChannelId must be a Slack channel id, such as " +
+      `C0123456789, got ${JSON.stringify(adminChannelId)}. Slack shows a channel's id ` +
+      "in its details, at the end of the About tab"
+  );
+}
+
+/** What the deploying gate gives the Slack adapter. */
+export interface SlackAdapterConfig<Env extends SlackEnv = SlackEnv> {
+  /**
+   * The built-in agents the gate hosts, if any. They run on the agent
+   * runtime, which this package never imports, so the deploying Worker builds
+   * them and passes them in.
+   */
+  builtins?: AdapterBuiltins<Env>;
+}
+
 /**
  * The Slack adapter: what core asks of Slack, answered with the Slack code this
- * package carries. Built-ins are not part of it; `createSlackGate` adds the
- * deploying gate's.
+ * package carries. The deploying gate installs it with core's `createGate`.
  */
-export const slackAdapter: GateAdapter<SlackEnv> = defineAdapter<SlackEnv>({
-  name: "slack",
-  // The adapter contract this adapter is written against, as a literal. Left
-  // out, it would be read from whichever gates-core is installed beside this
-  // package, and core's startup check against that same value could not fail.
-  contractVersion: 1,
+export function slackAdapter<Env extends SlackEnv = SlackEnv>(
+  config: SlackAdapterConfig<Env> = {}
+): GateAdapter<Env> {
+  return defineAdapter<Env>({
+    name: "slack",
+    // The adapter contract this adapter is written against, as a literal. Left
+    // out, it would be read from whichever gates-core is installed beside this
+    // package, and core's startup check against that same value could not fail.
+    contractVersion: 1,
 
-  // No length cap here: core applies its own after this.
-  sanitize: sanitizeSlackText,
+    // No length cap here: core applies its own after this.
+    sanitize: sanitizeSlackText,
 
-  async deliver(ref, reply) {
-    const { displayName, iconUrl } = reply.author;
-    await postReply(
-      ref.channelId,
-      ref.replyThreadId,
-      reply.failure
-        ? terminalFailureText(displayName, reply.failure.state, reply.text)
-        : reply.text,
-      displayName,
-      iconUrl
-    );
-  },
+    async deliver(ref, reply) {
+      const { displayName, iconUrl } = reply.author;
+      await postReply(
+        ref.channelId,
+        ref.replyThreadId,
+        reply.failure
+          ? terminalFailureText(displayName, reply.failure.state, reply.text)
+          : reply.text,
+        displayName,
+        iconUrl
+      );
+    },
 
-  async askHuman(ref, form) {
-    // `startedBy` is whoever sent the message that woke the agent, so a form
-    // with a question in it mentions the person who started the task; a
-    // sentinel renders as no mention at all.
-    const ts = await postBlocks({
-      channelId: ref.channelId,
-      threadTs: ref.replyThreadId,
-      blocks: requestBlocks(form.request, form.startedBy),
-      text: requestFallbackText(form.request, form.startedBy),
-      username: form.author.displayName,
-      iconUrl: form.author.iconUrl
-    });
-    return { promptId: ts };
-  },
-
-  // Updated by `ts`, never by `response_url`, which expires long before the
-  // HITL TTL does. Best-effort: the row is already settled in storage, so a failed
-  // update is logged here with Slack's own account of it, and not thrown.
-  async updateHumanPrompt(form, state) {
-    if (state === "answered") {
-      await showAnswered(form);
-      return;
-    }
-    const note = RESOLVED_NOTES[state];
-    try {
-      await updateBlocks({
-        channelId: form.ref.channelId,
-        ts: form.promptId,
-        blocks: resolvedBlocks(form.request, note),
-        text: note
+    async askHuman(ref, form) {
+      // `startedBy` is whoever sent the message that woke the agent, so a form
+      // with a question in it mentions the person who started the task; a
+      // sentinel renders as no mention at all.
+      const ts = await postBlocks({
+        channelId: ref.channelId,
+        threadTs: ref.replyThreadId,
+        blocks: requestBlocks(form.request, form.startedBy),
+        text: requestFallbackText(form.request, form.startedBy),
+        username: form.author.displayName,
+        iconUrl: form.author.iconUrl
       });
-    } catch (err) {
-      console.error("[hitl] failed to update resolved prompt", {
-        requestId: form.requestId,
-        ...slackErrorFields(err)
-      });
-    }
-  },
+      return { promptId: ts };
+    },
 
-  // App branding (no username or icon): a gate notice, not an agent reply.
-  async notify(ref, text) {
-    await postReply(ref.channelId, ref.replyThreadId, text, null, null);
-  },
+    // Updated by `ts`, never by `response_url`, which expires long before the
+    // HITL TTL does. Best-effort: the row is already settled in storage, so a failed
+    // update is logged here with Slack's own account of it, and not thrown.
+    async updateHumanPrompt(form, state) {
+      if (state === "answered") {
+        await showAnswered(form);
+        return;
+      }
+      const note = RESOLVED_NOTES[state];
+      try {
+        await updateBlocks({
+          channelId: form.ref.channelId,
+          ts: form.promptId,
+          blocks: resolvedBlocks(form.request, note),
+          text: note
+        });
+      } catch (err) {
+        console.error("[hitl] failed to update resolved prompt", {
+          requestId: form.requestId,
+          ...slackErrorFields(err)
+        });
+      }
+    },
 
-  // The 🛑 says agents are working and is what a person taps to stop them.
-  async workStarted(message) {
-    await addReaction(message.channelId, message.messageId, STOP_REACTION);
-  },
+    // App branding (no username or icon): a gate notice, not an agent reply.
+    async notify(ref, text) {
+      await postReply(ref.channelId, ref.replyThreadId, text, null, null);
+    },
 
-  // It comes off once nothing is left for it to stop.
-  async workEnded(message) {
-    await removeReaction(message.channelId, message.messageId, STOP_REACTION);
-  },
+    // The 🛑 says agents are working and is what a person taps to stop them.
+    async workStarted(message) {
+      await addReaction(message.channelId, message.messageId, STOP_REACTION);
+    },
 
-  // The convergence backstop that repairs registry drift against Slack
-  // reality. Logged, not rethrown: a failed run retries on the next tick.
-  async scheduled(_controller, env) {
-    try {
-      const instance = await env.RECONCILE_WORKFLOW.create({});
-      console.log("Reconciliation workflow triggered", { id: instance.id });
-    } catch (err) {
-      console.error("Reconciliation failed", err);
-    }
-  }
-});
+    // It comes off once nothing is left for it to stop.
+    async workEnded(message) {
+      await removeReaction(message.channelId, message.messageId, STOP_REACTION);
+    },
+
+    // The convergence backstop that repairs registry drift against Slack
+    // reality. Logged, not rethrown: a failed run retries on the next tick.
+    async scheduled(_controller, env) {
+      try {
+        const instance = await env.RECONCILE_WORKFLOW.create({});
+        console.log("Reconciliation workflow triggered", { id: instance.id });
+      } catch (err) {
+        console.error("Reconciliation failed", err);
+      }
+    },
+
+    checkOptions: assertAdminChannelId,
+    routes: (request, _env, ctx) => slackRoutes(request, ctx),
+    ...(config.builtins ? { builtins: config.builtins } : {})
+  });
+}

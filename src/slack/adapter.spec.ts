@@ -11,7 +11,6 @@ import {
   getHitlForm,
   registerAgent
 } from "@dynamicagents/gates-core/storage";
-import { slackAdapter } from "./adapter.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
 import { STOP_REACTION } from "./stop-reaction.js";
@@ -51,19 +50,19 @@ const AUTHOR = { displayName: "Helper", iconUrl: "https://example.com/i.png" };
 describe("Slack adapter: what it answers about Slack", () => {
   it("is the adapter core installs, at the contract version it was built for", () => {
     expect(adapter().name).toBe("slack");
-    expect(slackAdapter.contractVersion).toBe(1);
+    expect(adapter().contractVersion).toBe(1);
   });
 
   it("defuses broadcast mentions, without a length cap", () => {
     const long = "x".repeat(20_000);
-    expect(slackAdapter.sanitize(`<!channel> ${long}`)).toBe(`channel ${long}`);
+    expect(adapter().sanitize(`<!channel> ${long}`)).toBe(`channel ${long}`);
   });
 });
 
 describe("Slack adapter: posting", () => {
   it("posts a reply at top level when replyThreadId is null", async () => {
     const calls = captureSlack();
-    await slackAdapter.deliver(
+    await adapter().deliver(
       { channelId: "C1", replyThreadId: null },
       { text: "done", author: AUTHOR }
     );
@@ -77,7 +76,7 @@ describe("Slack adapter: posting", () => {
 
   it("posts a reply into its thread when replyThreadId is set", async () => {
     const calls = captureSlack();
-    await slackAdapter.deliver(
+    await adapter().deliver(
       { channelId: "C1", replyThreadId: "1700.1" },
       { text: "done", author: AUTHOR }
     );
@@ -87,12 +86,12 @@ describe("Slack adapter: posting", () => {
   it("marks a failure as one, and says so when the agent explained nothing", async () => {
     const calls = captureSlack();
     const ref = { channelId: "C1", replyThreadId: null };
-    await slackAdapter.deliver(ref, {
+    await adapter().deliver(ref, {
       text: "it broke",
       author: AUTHOR,
       failure: { state: "failed" }
     });
-    await slackAdapter.deliver(ref, {
+    await adapter().deliver(ref, {
       text: "",
       author: AUTHOR,
       failure: { state: "rejected" }
@@ -108,10 +107,7 @@ describe("Slack adapter: posting", () => {
 
   it("posts a gate notice under the app's own name", async () => {
     const calls = captureSlack();
-    await slackAdapter.notify(
-      { channelId: "C1", replyThreadId: "1700.1" },
-      "hi"
-    );
+    await adapter().notify({ channelId: "C1", replyThreadId: "1700.1" }, "hi");
     expect(calls[0].body.has("username")).toBe(false);
     expect(calls[0].body.has("icon_url")).toBe(false);
     expect(calls[0].body.get("thread_ts")).toBe("1700.1");
@@ -120,7 +116,7 @@ describe("Slack adapter: posting", () => {
   it("throws when Slack refuses a reply, so core retries the delivery", async () => {
     stubSlack(() => ({ ok: false, error: "channel_not_found" }));
     await expect(
-      slackAdapter.deliver(
+      adapter().deliver(
         { channelId: "C1", replyThreadId: null },
         { text: "done", author: AUTHOR }
       )
@@ -205,7 +201,7 @@ describe("Slack adapter: human-in-the-loop prompts", () => {
     "updates a %s prompt by its ts, controls gone, with its note",
     async (state, note) => {
       const calls = captureSlack();
-      await slackAdapter.updateHumanPrompt(posted, state);
+      await adapter().updateHumanPrompt(posted, state);
       expect(calls).toHaveLength(1);
       expect(calls[0].method).toBe("chat.update");
       expect(calls[0].body.get("ts")).toBe("1700.5");
@@ -217,7 +213,7 @@ describe("Slack adapter: human-in-the-loop prompts", () => {
 
   it("shows an answered prompt with who answered and what", async () => {
     const calls = captureSlack();
-    await slackAdapter.updateHumanPrompt(
+    await adapter().updateHumanPrompt(
       {
         ...posted,
         answeredBy: "U_ANS",
@@ -238,7 +234,7 @@ describe("Slack adapter: human-in-the-loop prompts", () => {
         ? { ok: false, error: "invalid_blocks" }
         : { ok: true };
     });
-    await slackAdapter.updateHumanPrompt(
+    await adapter().updateHumanPrompt(
       {
         ...posted,
         answeredBy: "U_ANS",
@@ -261,7 +257,7 @@ describe("Slack adapter: a message its agents are working on", () => {
     ["workEnded", "reactions.remove"]
   ] as const)("%s calls %s with the 🛑", async (hook, method) => {
     const calls = captureSlack();
-    await slackAdapter[hook](message);
+    await adapter()[hook](message);
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe(method);
     expect(Object.fromEntries(calls[0].body)).toEqual({
@@ -279,12 +275,12 @@ describe("Slack adapter: a message its agents are working on", () => {
     ["workEnded", "message_not_found"]
   ] as const)("%s takes Slack's %s as done", async (hook, error) => {
     stubSlack(() => ({ ok: false, error }));
-    await expect(slackAdapter[hook](message)).resolves.toBeUndefined();
+    await expect(adapter()[hook](message)).resolves.toBeUndefined();
   });
 
   it("fails on any other error, so core tries again", async () => {
     stubSlack(() => ({ ok: false, error: "internal_error" }));
-    await expect(slackAdapter.workEnded(message)).rejects.toThrow(
+    await expect(adapter().workEnded(message)).rejects.toThrow(
       "internal_error"
     );
   });
@@ -301,6 +297,6 @@ describe("@dynamicagents/gates-core", () => {
     // The adapter carries its own literal, which is what core's startup check
     // reads in a deployed gate. Against a core on another contract the two
     // differ, here and at that check.
-    expect(slackAdapter.contractVersion).toBe(ADAPTER_CONTRACT_VERSION);
+    expect(adapter().contractVersion).toBe(ADAPTER_CONTRACT_VERSION);
   });
 });
