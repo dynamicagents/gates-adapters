@@ -12,9 +12,7 @@ import { SlackConfigKeys } from "../../src/slack/db/models/configs.js";
  */
 
 export {
-  getAdminChannelId,
   getConfig,
-  setAdminChannelId,
   setAllowedRemoteAgentDomains,
   setConfig
 } from "@dynamicagents/gates-core/storage";

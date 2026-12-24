@@ -11,6 +11,7 @@ import { slackEnv } from "./env.js";
 import { guardTeamId } from "./slack-webhook-handler.js";
 import type { HitlAnswer } from "@dynamicagents/g2a-protocol";
 import {
+  getChannelName,
   getHitlForm,
   hitlDraftOf,
   saveHitlDraft,
@@ -50,7 +51,6 @@ import {
   slackErrorFields
 } from "./wrappers/slack.js";
 import { isRecord } from "./util/json.js";
-import { getSlackChannelName } from "./db/models/channels.js";
 import { getSlackUserName } from "./db/models/users.js";
 
 const OK = () => new Response("ok", { status: 200 });
@@ -144,7 +144,7 @@ function reopenedBlocks(blocks: readonly unknown[], note: string): unknown[] {
 /**
  * The `<turn>` an answer is sent in: whoever answered, where the question was
  * asked, and now. Resolved the way a message's author and channel are, each named
- * by its id when the directory has no name for it.
+ * by its id when no name is saved for it.
  */
 async function answerTurnContext(
   channelId: string,
@@ -152,7 +152,7 @@ async function answerTurnContext(
 ): Promise<TurnContext> {
   const [displayName, channelName] = await Promise.all([
     getSlackUserName(answeredBy),
-    getSlackChannelName(channelId)
+    getChannelName(channelId)
   ]);
   return {
     author: { id: answeredBy, displayName },

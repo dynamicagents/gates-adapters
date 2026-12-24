@@ -1,15 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import type { SlackEnv } from "../env.js";
-import {
-  SlackChannels,
-  type UpsertSlackChannelInput
-} from "./models/channels.js";
 import { SlackUsers, type UpsertSlackUserInput } from "./models/users.js";
 
 /**
- * The Slack channel's own tables, the names of its workspace's users and
- * channels, on one Durable Object's SQLite beside core's registry. Its own
- * object, so core never learns a channel's tables.
+ * The Slack channel's own table, the names of its workspace's users, on one
+ * Durable Object's SQLite beside core's registry. Its own object, because core
+ * keeps no users: it keeps the channels' names, which reconcile saves there.
  *
  * It is built as core's `GateRegistry` is, and its rules hold here: a model
  * class owns its table and its SQL, the methods only forward, and none is
@@ -18,12 +14,10 @@ import { SlackUsers, type UpsertSlackUserInput } from "./models/users.js";
  */
 export class SlackDirectory extends DurableObject<SlackEnv> {
   readonly #users: SlackUsers;
-  readonly #channels: SlackChannels;
 
   constructor(ctx: DurableObjectState, env: SlackEnv) {
     super(ctx, env);
     this.#users = new SlackUsers(ctx.storage);
-    this.#channels = new SlackChannels(ctx.storage);
   }
 
   // Users: src/slack/db/models/users.ts
@@ -34,19 +28,5 @@ export class SlackDirectory extends DurableObject<SlackEnv> {
 
   getSlackUserName(slackUserId: string): string | null {
     return this.#users.name(slackUserId);
-  }
-
-  // Channels: src/slack/db/models/channels.ts
-
-  upsertSlackChannel(channel: UpsertSlackChannelInput): void {
-    this.#channels.upsert(channel);
-  }
-
-  getSlackChannelName(channelId: string): string | null {
-    return this.#channels.name(channelId);
-  }
-
-  getSlackChannelIdByName(name: string): string | null {
-    return this.#channels.idByName(name);
   }
 }

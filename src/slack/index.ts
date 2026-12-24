@@ -13,7 +13,6 @@ export {
 } from "./entry.js";
 export { slackChannel } from "./channel.js";
 export { slackEnv, type SlackEnv } from "./env.js";
-export { ADMIN_CHANNEL_NAME } from "./config.js";
 
 // Workflow classes, also on the gate, for an entry module that re-exports them
 // by name.
@@ -26,18 +25,12 @@ export { CancelWorkflow } from "./workflows/cancel.js";
 // re-export by name.
 export { SlackDirectory } from "./db/directory.js";
 
-// The Slack directory: the names of users and channels, and the team anchor.
+// What the channel keeps of its workspace: its users' names, and the team anchor.
 export {
   getSlackUserName,
   upsertSlackUser,
   type UpsertSlackUserInput
 } from "./db/models/users.js";
-export {
-  getSlackChannelIdByName,
-  getSlackChannelName,
-  upsertSlackChannel,
-  type UpsertSlackChannelInput
-} from "./db/models/channels.js";
 export {
   SlackConfigKeys,
   getSlackTeamId,

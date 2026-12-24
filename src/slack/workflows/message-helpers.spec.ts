@@ -2,10 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../../test/helpers/env.js";
 import { introspectWorkflow } from "cloudflare:test";
-import {
-  setPublicUrl,
-  setAdminChannelId
-} from "../../../test/helpers/app-configs.js";
+import { setPublicUrl } from "../../../test/helpers/app-configs.js";
 import {
   dispatchMessage,
   feedText,
@@ -43,7 +40,6 @@ useStorageReset();
 //   handleUnreachable — covered indirectly via message.spec
 
 beforeEach(async () => {
-  await setAdminChannelId("C_ORGADMIN");
   // `trigger` pins its origin once per isolate, and the storage reset clears the
   // row; every dispatch signs against it, so restate it per test.
   await setPublicUrl("https://example.com");

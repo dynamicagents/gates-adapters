@@ -5,7 +5,6 @@ import {
   type PostedHitlForm
 } from "@dynamicagents/gates-core";
 import { answersText } from "@dynamicagents/gates-core/hitl";
-import { getSlackChannelName } from "./db/models/channels.js";
 import type { SlackEnv } from "./env.js";
 import {
   answeredBlocks,
@@ -103,10 +102,6 @@ export const slackChannel: ChannelAdapter<SlackEnv> = defineChannel<SlackEnv>({
   // Slack DM channel ids start with `D` (`C` = channel, `G` = group).
   isDirect(ref) {
     return ref.channelId.startsWith("D");
-  },
-
-  channelName(ref) {
-    return getSlackChannelName(ref.channelId);
   },
 
   turnInstant(ref) {

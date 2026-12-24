@@ -1,17 +1,12 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { SlackEnv } from "../env.js";
-import { ADMIN_CHANNEL_NAME } from "../config.js";
 import { upsertSlackUser } from "../db/models/users.js";
 import {
-  getAdminChannelId,
-  setAdminChannelId
+  saveChannelNames,
+  type ChannelName
 } from "@dynamicagents/gates-core/storage";
 import { getSlackTeamId, setSlackTeamId } from "../db/models/configs.js";
-import {
-  upsertSlackChannel,
-  getSlackChannelIdByName
-} from "../db/models/channels.js";
 import {
   iterateSlackUsers,
   iterateSlackChannels,
@@ -78,31 +73,14 @@ export async function anchorTeamId(): Promise<TeamIdAnchorResult> {
   return result;
 }
 
-/** Upsert every named Slack channel into the directory from a single conversations.list pass. */
+/** Save every named Slack channel's name in core from a single conversations.list pass. */
 export async function syncChannels(): Promise<ChannelSyncResult> {
-  let channelsUpserted = 0;
+  const channels: ChannelName[] = [];
   for await (const c of iterateSlackChannels()) {
-    await upsertSlackChannel({ channelId: c.id, name: c.name });
-    channelsUpserted++;
+    channels.push({ channelId: c.id, name: c.name });
   }
-  return { channelsUpserted };
-}
-
-/**
- * Point the gate at its admin channel, from the channel directory (populated by
- * syncChannels in the prior step). Writes only on change.
- *
- * Never clears the pointer: a name that resolves to nothing is a deployment
- * mid-rename, not an instruction to leave the agents unadministered. The stored
- * pointer is an id and a Slack rename keeps a channel's id, so between renaming
- * {@link ADMIN_CHANNEL_NAME} here and renaming the channel in Slack, in either
- * order, the name resolves to nothing while the pointer is still right.
- */
-export async function resolveAdminChannel(): Promise<void> {
-  const byName = await getSlackChannelIdByName(ADMIN_CHANNEL_NAME);
-  if (byName && byName !== (await getAdminChannelId())) {
-    await setAdminChannelId(byName);
-  }
+  await saveChannelNames(channels);
+  return { channelsUpserted: channels.length };
 }
 
 /** Upsert every Slack user's name into the directory from a single users.list pass. */
@@ -143,8 +121,6 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
 
       const channels = await step.do("sync-channels", () => syncChannels());
       result.channelsUpserted = channels.channelsUpserted;
-
-      await step.do("resolve-admin-channel", () => resolveAdminChannel());
 
       const users = await step.do("sync-users", () => syncUsers());
       result.usersUpserted = users.usersUpserted;

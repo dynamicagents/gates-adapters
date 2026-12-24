@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useStorageReset } from "@dynamicagents/gates-core/testing";
+import {
+  TEST_GATE_OPTIONS,
+  __resetGateForTests,
+  useStorageReset
+} from "@dynamicagents/gates-core/testing";
 import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
-import { channel } from "@dynamicagents/gates-core/worker";
+import {
+  GateSetupError,
+  channel,
+  gateOptions
+} from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
 import { fakeBuiltins, installSlackGate } from "../../test/helpers/gate.js";
+import { createSlackGate } from "./entry.js";
 
 useStorageReset();
 
@@ -63,6 +72,32 @@ describe("createSlackGate", () => {
     installSlackGate({ builtins: null });
     expect(channel().builtins).toBeUndefined();
   });
+
+  // A name in place of the id would match no channel, silently.
+  it.each(["da-agents-admin", "#general", "D012", "U012", "", undefined])(
+    "refuses adminChannelId = %j, and installs nothing",
+    (adminChannelId) => {
+      __resetGateForTests();
+      expect(() =>
+        createSlackGate({
+          options: {
+            ...TEST_GATE_OPTIONS,
+            adminChannelId: adminChannelId as string
+          }
+        })
+      ).toThrow(GateSetupError);
+      expect(() => channel()).toThrow(GateSetupError);
+    }
+  );
+
+  it.each(["C0123456789", "G0123456789"])(
+    "takes %s as the admin channel",
+    (adminChannelId) => {
+      __resetGateForTests();
+      createSlackGate({ options: { ...TEST_GATE_OPTIONS, adminChannelId } });
+      expect(gateOptions().adminChannelId).toBe(adminChannelId);
+    }
+  );
 
   it("starts Reconcile, then core's Maintenance, on the cron", async () => {
     const gate = installSlackGate();

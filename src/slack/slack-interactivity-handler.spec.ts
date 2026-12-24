@@ -10,7 +10,10 @@ import {
   SendMessageResponse,
   TaskState
 } from "@a2a-js/sdk";
-import { registerAgent } from "@dynamicagents/gates-core/storage";
+import {
+  registerAgent,
+  saveChannelNames
+} from "@dynamicagents/gates-core/storage";
 import {
   setPublicUrl,
   setAllowedRemoteAgentDomains
@@ -458,6 +461,29 @@ describe("handleSlackInteractivity", () => {
 
     // The paired task row is un-parked.
     expect((await getAgentTaskByToken("tok-1"))?.status).toBe("pending");
+  });
+
+  it("sends the answer in a `<turn>` that names the channel", async () => {
+    await saveChannelNames([{ channelId: "C1", name: "general" }]);
+    await seedParkedRequest("req-named");
+    const captured: Captured = {
+      slackUpdates: [],
+      slackEphemerals: [],
+      slackReplies: [],
+      resumeMessages: []
+    };
+    stub(captured);
+
+    const ctx = createExecutionContext();
+    await handleSlackInteractivity(
+      await interactivityRequest(buttonAction("req-named", "approve")),
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(partsText(captured.resumeMessages[0].parts)).toContain(
+      ' channel="general"'
+    );
   });
 
   it("posts an ephemeral and does not resume when already answered", async () => {

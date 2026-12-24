@@ -23,11 +23,13 @@ so Workflow and Durable Object isolates that load the same module install it
 too:
 
 ```ts
+import { env } from "cloudflare:workers";
 import { createSlackGate } from "@dynamicagents/gates-channels/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
 const gate = createSlackGate<Env>({
   options: {
+    adminChannelId: env.ADMIN_CHANNEL_ID,
     hitlTtlSeconds: 7 * 24 * 60 * 60,
     defaultTaskDeadlineSeconds: 60 * 60,
     taskRetentionSeconds: 30 * 24 * 60 * 60,
@@ -63,12 +65,26 @@ export default {
   404, for an entry module with routes of its own.
 - `gate.scheduled` starts Slack's `ReconcileWorkflow`, then core's
   `MaintenanceWorkflow`. A failure of one is logged and does not stop the other.
+- `adminChannelId` is the Slack id of the admin channel. Whoever can post there
+  administers the gate, so make it a private channel, create it before the first
+  deploy, and invite the bot.
+  Slack shows a channel's id in its details, at the end of the About tab. A
+  channel's name in its place is refused at startup. A rename in Slack keeps the
+  id, so it changes nothing here; moving the admin to another channel is a deploy.
+  The example reads it from a variable of the Worker:
+
+  ```jsonc
+  // wrangler.jsonc
+  "vars": { "ADMIN_CHANNEL_ID": "C0123456789" }
+  ```
+
 - The bindings the channel reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
   the Workflow bindings and the directory, on top of core's `GateEnv`. The
   deploying Worker's generated `Env` satisfies it under the same names.
-- The names of the workspace's users and channels live in a Durable Object,
-  `SlackDirectory`, beside core's `GateRegistry`. Each creates its own tables:
+- The names of the workspace's users live in a Durable Object, `SlackDirectory`,
+  beside core's `GateRegistry`, which holds the channels' names. Each creates its
+  own tables:
 
   ```jsonc
   // wrangler.jsonc
@@ -92,8 +108,8 @@ and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
-`slackChannel`, the directory's names of users and channels, the Slack text
-helpers, and the prompt renderers.
+`slackChannel`, the directory's names of users, the Slack text helpers, and the
+prompt renderers.
 [`src/slack/index.ts`](src/slack/index.ts) is the list.
 
 ## Working on this package

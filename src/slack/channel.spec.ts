@@ -17,7 +17,6 @@ import {
   suspendForInput
 } from "@dynamicagents/gates-core/storage";
 import { slackChannel } from "./channel.js";
-import { upsertSlackChannel } from "./db/models/channels.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
 import { REACTION_SYNC_EVENT } from "./workflows/reaction-helpers.js";
@@ -65,14 +64,6 @@ describe("Slack channel: what it answers about Slack", () => {
     expect(slackChannel.isDirect({ channelId: "D012" })).toBe(true);
     expect(slackChannel.isDirect({ channelId: "C012" })).toBe(false);
     expect(slackChannel.isDirect({ channelId: "G012" })).toBe(false);
-  });
-
-  it("names a channel from the Slack directory, and a DM not at all", async () => {
-    await upsertSlackChannel({ channelId: "C_GEN", name: "general" });
-    expect(await slackChannel.channelName({ channelId: "C_GEN" })).toBe(
-      "general"
-    );
-    expect(await slackChannel.channelName({ channelId: "D1" })).toBeNull();
   });
 
   it("reads a message ts as the instant it names", () => {

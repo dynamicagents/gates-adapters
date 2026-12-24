@@ -3,7 +3,11 @@ import type {
   ChannelBuiltins,
   GateOptions
 } from "@dynamicagents/gates-core";
-import { createGate, type Gate } from "@dynamicagents/gates-core/worker";
+import {
+  GateSetupError,
+  createGate,
+  type Gate
+} from "@dynamicagents/gates-core/worker";
 import { slackChannel } from "./channel.js";
 import type { SlackEnv } from "./env.js";
 import { handleSlackEvent } from "./slack-webhook-handler.js";
@@ -15,7 +19,11 @@ import { ReconcileWorkflow } from "./workflows/reconcile.js";
 
 /** What the deploying gate hands the Slack channel. */
 export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
-  /** The deployment's timing policy, read by core and by this channel alike. */
+  /**
+   * What the deployment decides, read by core and by this channel alike. The
+   * `adminChannelId` is a Slack channel id (`C…`, or `G…` for some older private
+   * channels), never the channel's name.
+   */
   options: GateOptions;
   /**
    * The built-in agents the gate hosts, if any. They run on the agent
@@ -75,6 +83,20 @@ async function slackRoutes(
 }
 
 /**
+ * Refuse an admin channel that is not a Slack channel id. A channel's name in its
+ * place would match no channel, and so leave the admin agent unreachable with
+ * nothing to say why.
+ */
+function assertAdminChannelId({ adminChannelId }: GateOptions): void {
+  if (/^[CG]/.test(adminChannelId)) return;
+  throw new GateSetupError(
+    "gate option adminChannelId must be a Slack channel id, which starts with " +
+      `C or G, got ${JSON.stringify(adminChannelId)}. Slack shows a channel's id ` +
+      "in its details, at the end of the About tab"
+  );
+}
+
+/**
  * Install the Slack gate and return its handlers. Call it once, at the top
  * level of the Worker's entry module, so Workflow and Durable Object isolates,
  * which load the same module, install it too:
@@ -89,10 +111,14 @@ async function slackRoutes(
  *
  * The cron starts Slack's ReconcileWorkflow (the channel's `scheduled` hook),
  * then core's MaintenanceWorkflow.
+ *
+ * Throws a `GateSetupError` for an `adminChannelId` that is not a Slack channel
+ * id, and for everything `createGate` refuses.
  */
 export function createSlackGate<Env extends SlackEnv>(
   config: SlackGateConfig<Env>
 ): SlackGate<Env> {
+  assertAdminChannelId(config.options);
   const channel: ChannelAdapter<Env> = {
     ...slackChannel,
     ...(config.builtins ? { builtins: config.builtins } : {})

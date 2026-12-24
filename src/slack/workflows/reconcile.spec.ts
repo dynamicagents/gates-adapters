@@ -1,21 +1,14 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
-import {
-  anchorTeamId,
-  syncChannels,
-  resolveAdminChannel,
-  syncUsers
-} from "./reconcile.js";
+import { anchorTeamId, syncChannels, syncUsers } from "./reconcile.js";
 import { getSlackUserName, upsertSlackUser } from "../db/models/users.js";
 import {
-  getSlackChannelName,
-  upsertSlackChannel
-} from "../db/models/channels.js";
+  getChannelName,
+  saveChannelNames
+} from "@dynamicagents/gates-core/storage";
 import {
-  getAdminChannelId,
   getConfig,
-  setAdminChannelId,
   setConfig,
   SystemConfigKeys
 } from "../../../test/helpers/app-configs.js";
@@ -108,7 +101,7 @@ describe("anchorTeamId", () => {
 // ---------------------------------------------------------------------------
 
 describe("syncChannels", () => {
-  it("upserts every named channel from conversations.list", async () => {
+  it("saves every named channel from conversations.list in core", async () => {
     stubSlack((method, body) => {
       if (method !== "conversations.list") return { ok: true };
       return body.get("cursor")
@@ -121,53 +114,19 @@ describe("syncChannels", () => {
     });
     const r = await syncChannels();
     expect(r.channelsUpserted).toBe(2);
-    expect(await getSlackChannelName("C1")).toBe("general");
-    expect(await getSlackChannelName("C2")).toBe("random");
+    expect(await getChannelName("C1")).toBe("general");
+    expect(await getChannelName("C2")).toBe("random");
   });
 
   it("refreshes the name on a rename", async () => {
-    await upsertSlackChannel({ channelId: "C_re", name: "old" });
+    await saveChannelNames([{ channelId: "C_re", name: "old" }]);
     stubSlack((method) =>
       method === "conversations.list"
         ? { ok: true, channels: [{ id: "C_re", name: "new" }] }
         : { ok: true }
     );
     await syncChannels();
-    expect(await getSlackChannelName("C_re")).toBe("new");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// resolveAdminChannel (reads from the channel directory)
-// ---------------------------------------------------------------------------
-
-describe("resolveAdminChannel", () => {
-  it("leaves the pointer unset when no channel carries the name", async () => {
-    await resolveAdminChannel();
-    expect(await getAdminChannelId()).toBeNull();
-  });
-
-  it("resolves the channel by name and stores its id", async () => {
-    await upsertSlackChannel({ channelId: "CADM", name: "da-agents-admin" });
-    await resolveAdminChannel();
-    expect(await getAdminChannelId()).toBe("CADM");
-  });
-
-  it("keeps the stored id while no channel carries the name", async () => {
-    // The rename gap: the channel keeps its id through a Slack rename, so the
-    // stored pointer is still right while the name resolves to nothing.
-    // Clearing it would leave the agents unadministered until the names agreed
-    // again.
-    await setAdminChannelId("C_CARRIED_FORWARD");
-    await resolveAdminChannel();
-    expect(await getAdminChannelId()).toBe("C_CARRIED_FORWARD");
-  });
-
-  it("moves the pointer once a channel does carry the name", async () => {
-    await setAdminChannelId("C_OLD");
-    await upsertSlackChannel({ channelId: "C_NEW", name: "da-agents-admin" });
-    await resolveAdminChannel();
-    expect(await getAdminChannelId()).toBe("C_NEW");
+    expect(await getChannelName("C_re")).toBe("new");
   });
 });
 

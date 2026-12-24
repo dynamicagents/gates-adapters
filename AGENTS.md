@@ -19,7 +19,8 @@ shown either, because each repository is its own root.
 
 A channel is everything about one place people talk: its ingress and signature
 check, its interactivity, how a reply and a prompt render, the names of its
-users and channels, its own Workflows. It implements `ChannelAdapter` from
+users, its own Workflows. It lists its channels' names too, and saves them in
+core, which keeps them for every gate. It implements `ChannelAdapter` from
 gates-core and never decides who may do what: the admin-channel check, which
 agent rows are built-ins, the verified origin and sanitising before storage
 stay in core.
@@ -56,15 +57,20 @@ rest of `src/slack/` is the Slack side of the gate:
 | ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts)                               |
 | interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts` |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`     |
-| directory     | [`db/`](src/slack/db/) (names of users and channels, the team anchor)                          |
+| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                       |
 | sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                            |
 | reactions     | `workflows/reaction.ts`, `workflows/reaction-helpers.ts`, `workflows/cancel.ts`                |
 | message flow  | `workflows/message.ts`, `workflows/message-helpers.ts`                                         |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                          |
 
+**The admin channel is an id the deploying gate configures.** `createSlackGate`
+refuses a value that is not a Slack channel id, and that is all this package
+decides about it. Never look it up by name: a channel can be renamed, and another
+can take the name.
+
 **The Slack directory is the channel's own Durable Object**, `SlackDirectory`
-([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), so core never learns
-a channel's tables. It keeps the rules gates-core's `AGENTS.md` states for the
+([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), because core keeps no
+users. It keeps the rules gates-core's `AGENTS.md` states for the
 registry, under "The registry's tables are live data": plain SQL owned by the
 model beside it, a table changed by a new step and never by an edited one, and no
 RPC method removed in the release that stops calling it. Order a model's exported

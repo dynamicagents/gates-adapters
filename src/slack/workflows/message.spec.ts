@@ -8,6 +8,7 @@ import { introspectWorkflow } from "cloudflare:test";
 import {
   completeAgentTask,
   getAgentTaskByToken,
+  saveChannelNames,
   suspendForInput,
   updateAgent
 } from "@dynamicagents/gates-core/storage";
@@ -287,6 +288,30 @@ describe("MessageWorkflow — remote custom agents", () => {
       // turns record a sentinel instead is `startedBy`'s own test, in
       // message-helpers.spec.
       expect(row?.startedBy).toBe("U1");
+    } finally {
+      await introspector.dispose();
+    }
+  });
+
+  it("tells the agent the channel's name, or its id while it has none", async () => {
+    const remoteMessages: unknown[] = [];
+    stubFetch({ remoteMessages });
+    const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+    try {
+      const send = async () => {
+        const { body } = makeChannelMessageRequest(REMOTE_CHANNEL);
+        expect((await trigger(body)).status).toBe(200);
+        const instance = (await introspector.get()).at(-1)!;
+        await instance.waitForStatus("complete");
+      };
+      await send();
+      await saveChannelNames([{ channelId: REMOTE_CHANNEL, name: "general" }]);
+      await send();
+
+      const channels = remoteMessages.map(
+        (rpc) => /channel=\\"([^"\\]*)\\"/.exec(JSON.stringify(rpc))?.[1]
+      );
+      expect(channels).toEqual([REMOTE_CHANNEL, "general"]);
     } finally {
       await introspector.dispose();
     }
