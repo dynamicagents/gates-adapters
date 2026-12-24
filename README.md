@@ -43,13 +43,11 @@ const gate = createSlackGate<Env>({
 // entry module's exports. Re-export the classes by name so `wrangler types` can
 // name each one in `Env`.
 export {
+  CancelWorkflow,
   GateRegistry,
-  MaintenanceWorkflow
+  MessageWorkflow
 } from "@dynamicagents/gates-core/worker";
 export {
-  CancelWorkflow,
-  MessageWorkflow,
-  ReactionWorkflow,
   ReconcileWorkflow,
   SlackDirectory
 } from "@dynamicagents/gates-adapters/slack";
@@ -64,8 +62,8 @@ export default {
   the built-ins' own routes), then Slack's `POST /slack/events` and
   `POST /slack/interactivity`, then 404. `gate.handle` is the same without the
   404, for an entry module with routes of its own.
-- `gate.scheduled` starts Slack's `ReconcileWorkflow`, then core's
-  `MaintenanceWorkflow`. A failure of one is logged and does not stop the other.
+- `gate.scheduled` starts Slack's `ReconcileWorkflow`, which saves the names of the
+  workspace's users and channels. Give the Worker a cron trigger for it, hourly say.
 - `adminChannelId` is the Slack id of the admin channel. Whoever can post there
   administers the gate, so make it a private channel, create it before the first
   deploy, and invite the bot.
@@ -81,8 +79,19 @@ export default {
 
 - The bindings the adapter reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
-  the Workflow bindings and the directory, on top of core's `GateEnv`. The
-  deploying Worker's generated `Env` satisfies it under the same names.
+  the `RECONCILE_WORKFLOW` binding and the directory, on top of core's `GateEnv`.
+  The deploying Worker's generated `Env` satisfies it under the same names. The
+  Workflows, core's two and Slack's one, are bound as:
+
+  ```jsonc
+  // wrangler.jsonc
+  "workflows": [
+    { "name": "message-workflow", "binding": "MESSAGE_WORKFLOW", "class_name": "MessageWorkflow" },
+    { "name": "cancel-workflow", "binding": "CANCEL_WORKFLOW", "class_name": "CancelWorkflow" },
+    { "name": "reconcile-workflow", "binding": "RECONCILE_WORKFLOW", "class_name": "ReconcileWorkflow" }
+  ]
+  ```
+
 - The names of the workspace's users live in a Durable Object, `SlackDirectory`,
   beside core's `GateRegistry`, which holds the channels' names. Each creates its
   own tables:

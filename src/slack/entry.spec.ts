@@ -110,50 +110,25 @@ describe("createSlackGate", () => {
     }
   );
 
-  it("starts Reconcile, then core's Maintenance, on the cron", async () => {
+  it("starts Reconcile on the cron", async () => {
     const gate = installSlackGate();
-    const order: string[] = [];
-    vi.spyOn(env.RECONCILE_WORKFLOW, "create").mockImplementation(async () => {
-      order.push("reconcile");
-      return { id: "r" } as WorkflowInstance;
-    });
-    vi.spyOn(env.MAINTENANCE_WORKFLOW, "create").mockImplementation(
-      async () => {
-        order.push("maintenance");
-        return { id: "m" } as WorkflowInstance;
-      }
-    );
+    const reconcile = vi
+      .spyOn(env.RECONCILE_WORKFLOW, "create")
+      .mockResolvedValue({ id: "r" } as WorkflowInstance);
     await gate.scheduled({} as ScheduledController, env, ctx);
-    expect(order).toEqual(["reconcile", "maintenance"]);
+    expect(reconcile).toHaveBeenCalledTimes(1);
   });
 
-  it("still starts Maintenance when Reconcile will not start", async () => {
+  it("logs a Reconcile that will not start: the next tick starts another", async () => {
     const gate = installSlackGate();
     vi.spyOn(env.RECONCILE_WORKFLOW, "create").mockRejectedValue(
       new Error("down")
     );
-    const maintenance = vi
-      .spyOn(env.MAINTENANCE_WORKFLOW, "create")
-      .mockResolvedValue({ id: "m" } as WorkflowInstance);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await gate.scheduled({} as ScheduledController, env, ctx);
-    expect(maintenance).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith(
       "Reconciliation failed",
       expect.any(Error)
     );
-  });
-
-  it("exposes every Slack Workflow class the entry module re-exports", () => {
-    const gate = installSlackGate();
-    for (const name of [
-      "MessageWorkflow",
-      "ReconcileWorkflow",
-      "ReactionWorkflow",
-      "CancelWorkflow",
-      "MaintenanceWorkflow"
-    ] as const) {
-      expect(typeof gate[name]).toBe("function");
-    }
   });
 });

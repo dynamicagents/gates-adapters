@@ -7,16 +7,11 @@
  * case, in this same isolate, which is where the Workflows run.
  */
 export {
-  GateRegistry,
-  MaintenanceWorkflow
-} from "@dynamicagents/gates-core/worker";
-export {
   CancelWorkflow,
-  MessageWorkflow,
-  ReactionWorkflow,
-  ReconcileWorkflow,
-  SlackDirectory
-} from "../src/slack/index.js";
+  GateRegistry,
+  MessageWorkflow
+} from "@dynamicagents/gates-core/worker";
+export { ReconcileWorkflow, SlackDirectory } from "../src/slack/index.js";
 
 export default {
   async fetch(): Promise<Response> {

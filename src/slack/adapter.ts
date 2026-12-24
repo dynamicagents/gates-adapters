@@ -17,10 +17,12 @@ import {
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { sanitizeDisplayName, sanitizeSlackText } from "./util/slack-text.js";
 import { slackTsToIso } from "./util/slack-ts.js";
-import { signalReactionSync } from "./workflows/reaction-helpers.js";
+import { STOP_REACTION } from "./stop-reaction.js";
 import {
+  addReaction,
   postBlocks,
   postReply,
+  removeReaction,
   slackErrorFields,
   updateBlocks
 } from "./wrappers/slack.js";
@@ -169,11 +171,14 @@ export const slackAdapter: GateAdapter<SlackEnv> = defineAdapter<SlackEnv>({
     await postReply(ref.channelId, ref.replyThreadId, text, null, null);
   },
 
-  // The ReactionWorkflow owning the event's 🛑 re-reads the ledger now. A send
-  // to an instance that has already finished fails, expectedly, so failures
-  // are logged at warn level there and never thrown.
-  async taskLedgerChanged(eventId, change) {
-    await signalReactionSync(eventId, change ?? {});
+  // The 🛑 says agents are working and is what a person taps to stop them.
+  async workStarted(message) {
+    await addReaction(message.channelId, message.messageId, STOP_REACTION);
+  },
+
+  // It comes off once nothing is left for it to stop.
+  async workEnded(message) {
+    await removeReaction(message.channelId, message.messageId, STOP_REACTION);
   },
 
   // The convergence backstop that repairs registry drift against Slack

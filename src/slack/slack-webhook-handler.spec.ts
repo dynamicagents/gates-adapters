@@ -5,22 +5,22 @@ import {
 } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../test/helpers/env.js";
 import {
-  handleSlackEvent,
   _resetAnchorCacheForTest,
   _resetPublicUrlCacheForTest
 } from "./slack-webhook-handler.js";
-import type { MessageWorkflowParams } from "./slack-webhook-handler.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
+import { trigger as post } from "../../test/helpers/slack-events.js";
 import {
   getConfig,
   setConfig,
   SystemConfigKeys
 } from "../../test/helpers/app-configs.js";
 import { getSlackUserName } from "./db/models/users.js";
-import { MAX_WOKEN_AGENTS, STOP_REACTION } from "./workflows/reaction.js";
+import { STOP_REACTION } from "./stop-reaction.js";
 import {
   completeAgentTask,
-  createAgentTask
+  createAgentTask,
+  STARTED_BY_PROCESS
 } from "@dynamicagents/gates-core/storage";
 import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
@@ -37,40 +37,16 @@ afterEach(() => {
 });
 
 // Spy on a workflow binding's `create`, resolving to a throwaway instance.
-// Returns the spy so tests can assert on it. Because the handler now reads the
-// workflow bindings off the global `env`, the spy replaces the real create.
-function spyWorkflow(
-  binding: "MESSAGE_WORKFLOW" | "REACTION_WORKFLOW" | "CANCEL_WORKFLOW"
-) {
+// Returns the spy so tests can assert on it: what the Workflow is started with is
+// what the adapter handed core.
+function spyWorkflow(binding: "MESSAGE_WORKFLOW" | "CANCEL_WORKFLOW") {
   return vi
     .spyOn(env[binding], "create")
     .mockResolvedValue({} as WorkflowInstance);
 }
 
-// Like `spyWorkflow`, but emulating the platform's dedupe: the first create() for
-// an instance id resolves, and a second with the same id rejects the way Workflows
-// does. That rejection is the only thing telling a Slack redelivery of an
-// `event_id` apart from its first delivery, so a test that posts the same event
-// twice has to see it — a plain `mockResolvedValue` makes every retry look like a
-// first delivery and hides whatever the handler does once per created instance.
-// Returns the spy alongside the ids actually created, so a test can tell "called
-// twice" from "created once".
-function spyDedupingWorkflow(binding: Parameters<typeof spyWorkflow>[0]) {
-  const instances: string[] = [];
-  const create = spyWorkflow(binding);
-  create.mockImplementation(async (options?: { id?: string }) => {
-    const id = options?.id ?? "";
-    if (instances.includes(id)) {
-      throw new Error(`instance with id ${id} already exists`);
-    }
-    instances.push(id);
-    return {} as WorkflowInstance;
-  });
-  return { create, instances };
-}
-
 // A channel_messages agent on C1 so the handler's target gate resolves ≥1 agent
-// and still fires the message/reaction workflows (app_mention, edits, plain msgs).
+// and still starts the message's Workflow (app_mention, edits, plain msgs).
 beforeEach(async () => {
   await registrySql(
     "INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('wf-c1', 'remote', 1, 'channel_messages', 'https://example.com/wf-c1', 'main', 3600, 'channel')"
@@ -79,26 +55,6 @@ beforeEach(async () => {
     "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C1', 'wf-c1')"
   );
 });
-
-async function post(body: string, headers?: Record<string, string>) {
-  const waitUntilPromises: Promise<unknown>[] = [];
-  const ctx = {
-    waitUntil: (p: Promise<unknown>) => {
-      waitUntilPromises.push(p);
-    },
-    passThroughOnException: () => {}
-  } as unknown as ExecutionContext;
-  const res = await handleSlackEvent(
-    new Request("https://example.com/slack/events", {
-      method: "POST",
-      headers: headers ?? (await slackHeaders(body)),
-      body
-    }),
-    ctx
-  );
-  await Promise.allSettled(waitUntilPromises);
-  return res;
-}
 
 // ---------------------------------------------------------------------------
 // Verification
@@ -163,10 +119,18 @@ describe("message events", () => {
     expect(create).toHaveBeenCalledWith({
       id: "EvMention",
       params: expect.objectContaining({
-        eventId: "EvMention",
-        eventType: "app_mention",
-        channelId: "C1",
-        userId: "U1"
+        turn: {
+          eventId: "EvMention",
+          ref: {
+            channelId: "C1",
+            threadKey: "1700000000.000100",
+            replyThreadId: null,
+            messageId: "1700000000.000100"
+          },
+          text: "<@UBOT> hi",
+          author: { id: "U1", displayName: null },
+          startedBy: "U1"
+        }
       })
     });
   });
@@ -214,121 +178,7 @@ describe("message events", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Fan-out limit — at most MAX_WOKEN_AGENTS agents per message
-// ---------------------------------------------------------------------------
-
-describe("fan-out limit", () => {
-  // One more channel_messages agent on a channel than a message may wake.
-  const seeded = Array.from(
-    { length: MAX_WOKEN_AGENTS + 1 },
-    (_, i) => `fan-${String(i).padStart(3, "0")}`
-  );
-
-  // Seeded in reverse name order, so row order and name order disagree: a clamp
-  // that kept whatever `resolveTargets` happened to read first would keep a
-  // different set than the one asserted below.
-  beforeEach(async () => {
-    const reversed = [...seeded].reverse();
-    await registrySql(
-      `INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ${reversed
-        .map(
-          (name) =>
-            `('${name}','remote',1,'channel_messages','https://example.com/${name}','main',3600,'channel')`
-        )
-        .join(",")}`
-    );
-    await registrySql(
-      `INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ${reversed
-        .map((name) => `('C_WIDE','${name}')`)
-        .join(",")}`
-    );
-  });
-
-  const wideMessage = (eventId: string) =>
-    JSON.stringify({
-      type: "event_callback",
-      event_id: eventId,
-      team_id: "T1",
-      event: {
-        type: "message",
-        channel_type: "channel",
-        user: "U1",
-        text: "everyone take a look at this",
-        channel: "C_WIDE",
-        ts: "1700000000.000700"
-      }
-    });
-
-  const wokenBy = (
-    create: ReturnType<typeof spyWorkflow>,
-    nth: number
-  ): string[] => {
-    const call = create.mock.calls[nth]?.[0] as
-      { params: MessageWorkflowParams } | undefined;
-    return (call?.params.targets ?? []).map((t) => t.agent.name);
-  };
-
-  it("wakes at most MAX_WOKEN_AGENTS agents, says so, and skips the rest", async () => {
-    // Deduping spies: the second delivery below is a Slack retry of the same
-    // `event_id`, and only the platform's duplicate-instance error tells it apart
-    // from a first delivery.
-    const message = spyDedupingWorkflow("MESSAGE_WORKFLOW");
-    const reaction = spyDedupingWorkflow("REACTION_WORKFLOW");
-    const create = message.create;
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const posts: string[] = [];
-    stubSlack((method, body) => {
-      if (method === "chat.postMessage") posts.push(body.get("text") ?? "");
-      return { ok: true, ts: "1700000000.000701" };
-    });
-
-    const res = await post(wideMessage("EvWide"));
-    expect(res.status).toBe(200);
-
-    // Exactly one fan-out, 99 agents wide — the whole resolved set less the one
-    // that didn't fit. Nothing is dispatched for the extra: it never reaches the
-    // workflow that would dispatch it.
-    expect(create).toHaveBeenCalledOnce();
-    const woken = wokenBy(create, 0);
-    expect(woken).toHaveLength(MAX_WOKEN_AGENTS);
-    expect([...woken].sort()).toEqual(seeded.slice(0, MAX_WOKEN_AGENTS));
-    expect(woken).not.toContain(seeded[seeded.length - 1]);
-
-    // Never silent in either direction: a log line for the operator...
-    expect(
-      err.mock.calls.some(([msg]) =>
-        String(msg).includes("fan-out over the woken-agent limit")
-      )
-    ).toBe(true);
-    // ...and one line in the thread for the humans, naming the limit and that
-    // the rest were skipped.
-    const noticesOf = (texts: string[]) =>
-      texts.filter((t) => t.includes("gate's limit"));
-    const notice = noticesOf(posts)[0];
-    expect(notice).toContain(`${seeded.length} agents`);
-    expect(notice).toContain(`limit of ${MAX_WOKEN_AGENTS} per message`);
-    expect(notice).toContain("the other 1 was skipped");
-
-    // A Slack retry of the same delivery must wake the same 99: the dedupe
-    // anchors derived from `event_id` would otherwise cover a different fan-out
-    // than the first delivery's.
-    await post(wideMessage("EvWide"));
-    expect(wokenBy(create, 1)).toEqual(woken);
-
-    // Both deliveries reached `create`, and both workflows were created exactly
-    // once — the retry's create is the duplicate the platform rejects.
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(message.instances).toEqual(["EvWide"]);
-    expect(reaction.instances).toEqual(["react-EvWide"]);
-    // So the warning is in the thread once. It is user-visible, and the fan-out it
-    // warns about happened once: posting it per delivery rather than per created
-    // instance repeated it for every Slack retry.
-    expect(noticesOf(posts)).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Parallel Reaction Workflow — 🛑 on the trigger message
+// The 🛑 on the trigger message
 // ---------------------------------------------------------------------------
 
 interface ReactionAddCall {
@@ -358,13 +208,12 @@ function captureAddReactions(
   return calls;
 }
 
-describe("reaction workflow", () => {
-  it("adds the 🛑 reaction inline and starts the removal workflow", async () => {
-    const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
-    // The message workflow is stubbed although nothing here asserts on it: left
-    // real it dispatches to `wf-c1` for real, finds no approved domain, and
-    // posts an "unreachable" notice into the thread after this test has ended —
-    // which another test's Slack capture then sees as a post of its own.
+describe("the 🛑 on the trigger message", () => {
+  it("adds it inline, before any agent is reached", async () => {
+    // Stubbed although nothing here asserts on it: left real it dispatches to
+    // `wf-c1` for real, finds no approved domain, and posts an "unreachable"
+    // notice into the thread after this test has ended, which another test's
+    // Slack capture then sees as a post of its own.
     spyWorkflow("MESSAGE_WORKFLOW");
     const adds = captureAddReactions();
     const body = JSON.stringify({
@@ -382,7 +231,6 @@ describe("reaction workflow", () => {
     const res = await post(body);
     expect(res.status).toBe(200);
 
-    // The 🛑 reaction is added inline on the trigger message (not by the workflow).
     expect(adds).toEqual([
       {
         channel: "C1",
@@ -390,17 +238,6 @@ describe("reaction workflow", () => {
         name: STOP_REACTION
       }
     ]);
-
-    // The removal workflow is started, keyed by the trigger message.
-    expect(reactionCreate).toHaveBeenCalledOnce();
-    expect(reactionCreate).toHaveBeenCalledWith({
-      id: "react-EvReact",
-      params: {
-        eventId: "EvReact",
-        channelId: "C1",
-        ts: "1700000000.000100"
-      }
-    });
   });
 
   it("still acks 200 when adding the reaction fails (best-effort)", async () => {
@@ -422,32 +259,6 @@ describe("reaction workflow", () => {
     expect(res.status).toBe(200);
     // The message workflow is authoritative and still runs.
     expect(messageCreate).toHaveBeenCalledOnce();
-  });
-
-  it("still acks 200 when starting the removal workflow fails (best-effort)", async () => {
-    const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
-    const reactionCreate = vi
-      .spyOn(env.REACTION_WORKFLOW, "create")
-      .mockImplementation(() => {
-        throw new Error("reaction boom");
-      });
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvReactFail",
-      team_id: "T1",
-      event: {
-        type: "app_mention",
-        user: "U1",
-        text: "<@UBOT> hi",
-        ts: "1700000000.000100",
-        channel: "C1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    // The message workflow is authoritative and still runs.
-    expect(messageCreate).toHaveBeenCalledOnce();
-    expect(reactionCreate).toHaveBeenCalledOnce();
   });
 
   describe("in a thread whose agent has a task open", () => {
@@ -485,25 +296,22 @@ describe("reaction workflow", () => {
       })
     );
 
-    it("gives the message no 🛑 and no removal workflow: it joins the task", async () => {
+    it("gives the message none: it joins the task", async () => {
       const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
-      const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
       const adds = captureAddReactions();
 
       expect((await post(threadReply("EvJoin"))).status).toBe(200);
 
       // The opening message's 🛑 is the task's; this one has nothing to stop.
       expect(adds).toEqual([]);
-      expect(reactionCreate).not.toHaveBeenCalled();
       expect(messageCreate).toHaveBeenCalledWith({
         id: "EvJoin",
-        params: expect.objectContaining({ stopped: false })
+        params: expect.objectContaining({ shown: false })
       });
     });
 
-    it("gives it both when the lookup fails, rather than dropping it", async () => {
+    it("gives it one when the lookup fails, rather than dropping it", async () => {
       const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
-      const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
       const adds = captureAddReactions();
       // The open-task lookup throws; the workflow decides for good.
       await registrySql(
@@ -518,17 +326,15 @@ describe("reaction workflow", () => {
       }
 
       expect(adds).toHaveLength(1);
-      expect(reactionCreate).toHaveBeenCalledOnce();
       expect(messageCreate).toHaveBeenCalledWith({
         id: "EvLookup",
-        params: expect.objectContaining({ stopped: true })
+        params: expect.objectContaining({ shown: true })
       });
     });
 
-    it("gives it both once that task has ended, since it starts one", async () => {
+    it("gives it one once that task has ended, since it starts another", async () => {
       await completeAgentTask("tok-open");
       const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
-      const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
       const adds = captureAddReactions();
 
       await post(threadReply("EvAfter"));
@@ -536,16 +342,14 @@ describe("reaction workflow", () => {
       expect(adds).toEqual([
         { channel: "C1", timestamp: "1700000000.000200", name: STOP_REACTION }
       ]);
-      expect(reactionCreate).toHaveBeenCalledOnce();
       expect(messageCreate).toHaveBeenCalledWith({
         id: "EvAfter",
-        params: expect.objectContaining({ stopped: true })
+        params: expect.objectContaining({ shown: true })
       });
     });
   });
 
-  it("does not react or start a removal workflow for someone joining the workspace", async () => {
-    const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
+  it("is not added for someone joining the workspace", async () => {
     const adds = captureAddReactions();
     const body = JSON.stringify({
       type: "event_callback",
@@ -556,12 +360,11 @@ describe("reaction workflow", () => {
     const res = await post(body);
     expect(res.status).toBe(200);
     expect(adds).toEqual([]);
-    expect(reactionCreate).not.toHaveBeenCalled();
   });
 });
 
 // ---------------------------------------------------------------------------
-// Stop reaction → Cancel Workflow
+// The 🛑 a person adds, which stops the message's tasks
 // ---------------------------------------------------------------------------
 
 describe("stop reaction (cancel)", () => {
@@ -588,18 +391,18 @@ describe("stop reaction (cancel)", () => {
     });
   }
 
-  it("triggers the CancelWorkflow for a human 🛑 on a message", async () => {
+  it("hands core a stop for a human 🛑 on a message", async () => {
     const create = spyWorkflow("CANCEL_WORKFLOW");
     const res = await post(reactionBody());
     expect(res.status).toBe(200);
     expect(create).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledWith({
       id: "EvStop",
-      params: expect.objectContaining({
-        channelId: "C1",
-        ts: "1700.1",
+      params: {
+        eventId: "EvStop",
+        message: { channelId: "C1", messageId: "1700.1" },
         userId: "U2"
-      })
+      }
     });
   });
 
@@ -709,7 +512,13 @@ describe("message edits", () => {
     expect(res.status).toBe(200);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({ editKind: "edited", text: "new" })
+        params: expect.objectContaining({
+          turn: expect.objectContaining({
+            text: expect.stringContaining("[edited a message"),
+            routingText: "new old",
+            startedBy: STARTED_BY_PROCESS
+          })
+        })
       })
     );
   });
@@ -839,8 +648,9 @@ describe("message edits", () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
-          userId: "U_EDITOR",
-          editKind: "edited"
+          turn: expect.objectContaining({
+            author: { id: "U_EDITOR", displayName: null }
+          })
         })
       })
     );
@@ -924,7 +734,13 @@ describe("message edits", () => {
     expect(res.status).toBe(200);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({ userId: "U3", editKind: "deleted" })
+        params: expect.objectContaining({
+          turn: expect.objectContaining({
+            text: "[deleted a message (ts 1700000000.1)] gone",
+            author: { id: "U3", displayName: null },
+            startedBy: STARTED_BY_PROCESS
+          })
+        })
       })
     );
   });
@@ -960,7 +776,13 @@ describe("message edits", () => {
     // The mention-only agent must be woken even though base.text is empty.
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({ editKind: "deleted" })
+        params: expect.objectContaining({
+          targets: expect.arrayContaining([
+            expect.objectContaining({
+              agent: expect.objectContaining({ name: "del-agent" })
+            })
+          ])
+        })
       })
     );
   });
@@ -1172,7 +994,6 @@ describe("error handling", () => {
     const create = vi
       .spyOn(env.MESSAGE_WORKFLOW, "create")
       .mockRejectedValue(new Error("internal error"));
-    spyWorkflow("REACTION_WORKFLOW");
     const calls = captureSlackCalls();
 
     const res = await post(mention("EvBoom"));
@@ -1195,7 +1016,6 @@ describe("error handling", () => {
       .mockRejectedValueOnce(
         new Error("instance with id EvLate already exists")
       );
-    spyWorkflow("REACTION_WORKFLOW");
     const calls = captureSlackCalls();
 
     await post(mention("EvLate"));

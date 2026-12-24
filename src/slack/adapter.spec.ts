@@ -3,25 +3,19 @@ import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
 import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
 import { adapter } from "@dynamicagents/gates-core/worker";
-import {
-  collectIfEventDrained,
-  wakeTask
-} from "@dynamicagents/gates-core/dispatch";
 import { deliverHitlRequest } from "@dynamicagents/gates-core/notifications";
 import {
   createAgentTask,
   getAgent,
   getAgentTaskByToken,
   getHitlForm,
-  registerAgent,
-  suspendForInput
+  registerAgent
 } from "@dynamicagents/gates-core/storage";
 import { slackAdapter } from "./adapter.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
-import { REACTION_SYNC_EVENT } from "./workflows/reaction-helpers.js";
+import { STOP_REACTION } from "./stop-reaction.js";
 import { makeSnapshot } from "../../test/helpers/a2a.js";
-import { testEnv as env } from "../../test/helpers/env.js";
 import { choiceForm } from "../../test/helpers/hitl.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
@@ -272,62 +266,40 @@ describe("Slack adapter: human-in-the-loop prompts", () => {
   });
 });
 
-describe("Slack adapter: the task ledger reaches the ReactionWorkflow", () => {
-  function spyOnReaction() {
-    const sendEvent = vi.fn(async () => {});
-    const get = vi
-      .spyOn(env.REACTION_WORKFLOW, "get")
-      .mockResolvedValue({ sendEvent } as unknown as WorkflowInstance);
-    return { get, sendEvent };
-  }
+describe("Slack adapter: a message its agents are working on", () => {
+  const message = { channelId: "C1", messageId: "1700.1" };
 
-  it("sends `routed` from core's drain check to the event's ReactionWorkflow", async () => {
-    const { get, sendEvent } = spyOnReaction();
-    await collectIfEventDrained("Ev-routed", { routed: true });
-    expect(get).toHaveBeenCalledWith("react-Ev-routed");
-    expect(sendEvent).toHaveBeenCalledWith({
-      type: REACTION_SYNC_EVENT,
-      payload: { routed: true }
+  it.each([
+    ["workStarted", "reactions.add"],
+    ["workEnded", "reactions.remove"]
+  ] as const)("%s calls %s with the 🛑", async (hook, method) => {
+    const calls = captureSlack();
+    await slackAdapter[hook](message);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe(method);
+    expect(Object.fromEntries(calls[0].body)).toEqual({
+      channel: "C1",
+      timestamp: "1700.1",
+      name: STOP_REACTION
     });
   });
 
-  it("sends `fresh` for an answered task, so only its own budget restarts", async () => {
-    await registerAgent({
-      name: "asker",
-      kind: "remote",
-      a2aEndpoint: "https://agent.example.com/a2a",
-      tenantId: "main",
-      notifyOn: "mention"
-    });
-    await createAgentTask({
-      token: "tok-fresh",
-      taskId: "task-1",
-      agentName: "asker",
-      channelId: "C1",
-      messageId: "1700.1",
-      replyThreadId: null,
-      threadKey: "1700.1",
-      eventId: "Ev-fresh",
-      startedBy: "U1",
-
-      contextId: "ctx-1"
-    });
-    await suspendForInput("tok-fresh");
-    const { sendEvent } = spyOnReaction();
-    await wakeTask("tok-fresh", true);
-    expect(sendEvent).toHaveBeenCalledWith({
-      type: REACTION_SYNC_EVENT,
-      payload: { fresh: "tok-fresh" }
-    });
+  // Core calls either again whenever it can't tell that the last call landed, so
+  // the state it asks for already being there has to read as done.
+  it.each([
+    ["workStarted", "already_reacted"],
+    ["workEnded", "no_reaction"],
+    ["workEnded", "message_not_found"]
+  ] as const)("%s takes Slack's %s as done", async (hook, error) => {
+    stubSlack(() => ({ ok: false, error }));
+    await expect(slackAdapter[hook](message)).resolves.toBeUndefined();
   });
 
-  it("does not throw when the workflow has already finished", async () => {
-    vi.spyOn(env.REACTION_WORKFLOW, "get").mockRejectedValue(
-      new Error("instance not found")
+  it("fails on any other error, so core tries again", async () => {
+    stubSlack(() => ({ ok: false, error: "internal_error" }));
+    await expect(slackAdapter.workEnded(message)).rejects.toThrow(
+      "internal_error"
     );
-    await expect(
-      slackAdapter.taskLedgerChanged("Ev-gone", {})
-    ).resolves.toBeUndefined();
   });
 });
 

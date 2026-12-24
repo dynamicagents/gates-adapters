@@ -1,14 +1,12 @@
-// ---------------------------------------------------------------------------
-// Params passed into Workflows — must be Rpc.Serializable (plain JSON types).
-// ---------------------------------------------------------------------------
-
-import type { ResolvedTarget } from "@dynamicagents/gates-core/routing";
 import type { UpsertSlackUserInput } from "./db/models/users.js";
 
-/** Classifier output for a message event — before targets are resolved. */
+// ---------------------------------------------------------------------------
+// What the classifier read from an event, in Slack's own terms
+// ---------------------------------------------------------------------------
+
+/** A message, an edit or a delete. `inboundTurn` puts it in core's terms. */
 export interface ClassifiedMessageParams {
   eventId: string;
-  eventType: "app_mention" | "message";
   channelId: string;
   threadTs: string;
   ts: string;
@@ -18,30 +16,15 @@ export interface ClassifiedMessageParams {
   text: string;
   /** Set for edits/deletes: the message's prior text (transcript on delete). */
   prevText?: string;
-  /** Marks edit/delete events so the workflow renders a feed turn, not a reply. */
+  /** Marks an edit or a delete, which agents are told of as a change. */
   editKind?: "edited" | "deleted";
-  raw: Record<string, unknown>;
-}
-
-/** MessageWorkflow input — classifier params plus the agents resolved to wake. */
-export interface MessageWorkflowParams extends ClassifiedMessageParams {
-  /** Agents woken by this message, resolved once in the handler. Always ≥1. */
-  targets: ResolvedTarget[];
-  /**
-   * Whether the handler gave the message its 🛑 and ReactionWorkflow, which it
-   * does when some agent has no task open in the thread. The workflow decides
-   * again later, and squares the two.
-   */
-  stopped?: boolean;
 }
 
 /**
- * CancelWorkflow input — a human tapped the 🛑 stop reaction on a trigger
- * message. Carries the reacted message's coordinates (`channelId` + `ts`) so the
- * workflow can look up that message's pending fan-out, plus the reactor (`userId`,
- * so the gate's own initial 🛑 can be filtered out).
+ * A 🛑 added to a message: the message it is on (`channelId` and `ts`), and who
+ * added it, since the gate's own 🛑 arrives here too.
  */
-export interface CancelWorkflowParams {
+export interface ClassifiedStopParams {
   /** The reaction event's own Slack `event_id` (dedupe key for Slack retries). */
   eventId: string;
   channelId: string;
@@ -50,19 +33,6 @@ export interface CancelWorkflowParams {
   /** Slack user who added the reaction. */
   userId: string;
   teamId?: string;
-}
-
-/**
- * Params for the parallel ReactionWorkflow that owns the 🛑 stop reaction on a
- * trigger message: added inline by the webhook handler on receipt, removed once
- * the fan-out has drained (or on a timeout backstop). Keyed off the same Slack
- * `eventId` as the MessageWorkflow.
- */
-export interface ReactionWorkflowParams {
-  eventId: string;
-  channelId: string;
-  /** Timestamp of the trigger message to react to. */
-  ts: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +44,7 @@ export type Classification =
   | { kind: "message"; params: ClassifiedMessageParams }
   /** Someone joined the workspace: their name is saved, and nothing else runs. */
   | { kind: "user-joined"; user: UpsertSlackUserInput; teamId?: string }
-  | { kind: "cancel"; params: CancelWorkflowParams }
+  | { kind: "cancel"; params: ClassifiedStopParams }
   | { kind: "ignore"; reason: string }
   /**
    * Malformed delivery — acked with a 4xx rather than a 200, so the failure is

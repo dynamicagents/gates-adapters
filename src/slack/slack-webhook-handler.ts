@@ -10,31 +10,13 @@ import { normalizeWhitespace } from "./util/text-diff.js";
 import { pickDisplayName } from "./util/slack-text.js";
 import { getSlackTeamId } from "./db/models/configs.js";
 import { upsertSlackUser } from "./db/models/users.js";
-import {
-  getOpenAgentTaskInThread,
-  recordVerifiedOrigin
-} from "@dynamicagents/gates-core/storage";
-import {
-  MAX_WOKEN_AGENTS,
-  STOP_REACTION,
-  reactionInstanceId
-} from "./workflows/reaction.js";
-import { replyThreadTs, threadKeyOf } from "./workflows/message-helpers.js";
-import {
-  addReaction,
-  getBotUserId,
-  postReply,
-  removeReaction
-} from "./wrappers/slack.js";
-import { resolveTargets } from "@dynamicagents/gates-core/routing";
-import type { ResolvedTarget } from "@dynamicagents/gates-core/routing";
-import type {
-  ClassifiedMessageParams,
-  MessageWorkflowParams,
-  CancelWorkflowParams,
-  Classification
-} from "./types.js";
-export type { MessageWorkflowParams, CancelWorkflowParams, Classification };
+import { recordVerifiedOrigin } from "@dynamicagents/gates-core/storage";
+import { receiveStop, receiveTurn } from "@dynamicagents/gates-core/turns";
+import { STOP_REACTION } from "./stop-reaction.js";
+import { inboundTurn } from "./turn.js";
+import { getBotUserId } from "./wrappers/slack.js";
+import type { Classification } from "./types.js";
+export type { Classification };
 
 const MESSAGE_EDIT_SUBTYPES = new Set(["message_changed", "message_deleted"]);
 
@@ -115,7 +97,7 @@ function isNoOpEdit(edit: MessageEdit): boolean {
 }
 
 /**
- * Map a parsed Slack webhook payload to the Workflow it should drive.
+ * Say what a parsed Slack webhook payload is, and so what the gate does with it.
  *
  * Exported for unit-testing in isolation. The gate calls this via
  * handleSlackEvent — not directly.
@@ -153,9 +135,8 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
       : { kind: "ignore", reason: `interactive: ${payload.kind}` };
   }
 
-  // `event_id` is Slack's idempotency key and this gate's dedupe anchor — the
-  // Message/Reaction/Cancel workflow instance ids and the task token
-  // all derive from it. Minting a substitute (a random UUID) would make a Slack
+  // `event_id` is Slack's idempotency key and this gate's dedupe anchor: core
+  // derives its Workflow instance ids and the task tokens from it. Minting a substitute (a random UUID) would make a Slack
   // retry miss every one of those and double-dispatch the whole fan-out, so an
   // event delivery without one is rejected rather than guessed at. Narrowing this
   // once here is what lets every branch below use `eventId` directly.
@@ -176,14 +157,12 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
         kind: "message",
         params: {
           eventId,
-          eventType: "app_mention",
           channelId: payload.channelId,
           threadTs: payload.threadTs,
           ts: payload.ts,
           userId: payload.userId,
           teamId: payload.teamId,
-          text: payload.text,
-          raw: payload.raw
+          text: payload.text
         }
       };
 
@@ -211,7 +190,6 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
           kind: "message",
           params: {
             eventId,
-            eventType: "message",
             channelId: payload.channelId,
             threadTs: edit.threadTs ?? payload.threadTs,
             ts: edit.ts ?? payload.ts,
@@ -219,8 +197,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
             teamId: payload.teamId,
             text: edit.text,
             prevText: edit.prevText,
-            editKind: edit.editKind,
-            raw: payload.raw
+            editKind: edit.editKind
           }
         };
       }
@@ -234,14 +211,12 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
         kind: "message",
         params: {
           eventId,
-          eventType: "message",
           channelId: payload.channelId,
           threadTs: payload.threadTs,
           ts: payload.ts,
           userId: payload.userId,
           teamId: payload.teamId,
-          text: payload.text,
-          raw: payload.raw
+          text: payload.text
         }
       };
     }
@@ -342,7 +317,6 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
             kind: "message",
             params: {
               eventId,
-              eventType: "message",
               channelId,
               threadTs: edit.threadTs ?? edit.ts ?? "",
               ts: edit.ts ?? "",
@@ -350,8 +324,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
               teamId: envelope ? str(envelope.team_id) : undefined,
               text: edit.text,
               prevText: edit.prevText,
-              editKind: edit.editKind,
-              raw: envelope ?? {}
+              editKind: edit.editKind
             }
           };
         }
@@ -370,14 +343,12 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
           kind: "message",
           params: {
             eventId,
-            eventType: "message",
             channelId,
             threadTs: str(event.thread_ts) ?? ts,
             ts,
             userId,
             teamId: envelope ? str(envelope.team_id) : undefined,
-            text: str(event.text) ?? "",
-            raw: envelope ?? {}
+            text: str(event.text) ?? ""
           }
         };
       }
@@ -391,247 +362,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Workflow dispatch
-// ---------------------------------------------------------------------------
-
 const OK = () => new Response("ok", { status: 200 });
-
-// Matches the error Cloudflare Workflows throws when create() is called with a
-// duplicate instance id (Slack retry delivering the same event_id). The message
-// always contains "already exists"; the broader "duplicate" arm was a guess and
-// has been dropped to avoid false positives on unrelated errors.
-function isInstanceExistsError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return /already exists/i.test(message);
-}
-
-/**
- * How starting a workflow instance for an event went: this delivery created
- * it, a redelivery found it already there, or every attempt failed.
- */
-type CreateOutcome = "created" | "duplicate" | "failed";
-
-/**
- * The pauses before a failed create's second and third attempts. The whole
- * ladder runs inside the event's `ctx.waitUntil`, which the runtime cancels 30
- * seconds after the ack, and the notice for a create that never took has to
- * fit in after it.
- */
-const CREATE_RETRY_DELAYS_MS = [1_000, 3_000] as const;
-
-/**
- * Start one workflow instance for this event, keyed by `event_id` so a Slack
- * redelivery is deduped by the platform rather than by us. Never throws.
- *
- * Slack is acked before this runs, so it never redelivers an event whose create
- * failed: a create that fails is retried here, and `failed` means the event is
- * lost unless the caller says so. The platform's own `internal error` is the
- * failure seen: it lost a person's message once, silently. An instance that
- * exists after a failed attempt is this delivery's own, so it counts as
- * created.
- *
- * `created` is how a caller tells a first delivery from a retry: see the
- * fan-out notice in `handleSlackEvent`, which is user-visible and so must be
- * posted once.
- */
-async function triggerWorkflow(
-  workflow: Workflow,
-  params: MessageWorkflowParams | CancelWorkflowParams
-): Promise<CreateOutcome> {
-  const id = params.eventId;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await workflow.create({ id, params });
-      return "created";
-    } catch (err) {
-      if (isInstanceExistsError(err)) {
-        if (attempt > 1) return "created";
-        console.log("[gate] duplicate event — skipping", { eventId: id });
-        return "duplicate";
-      }
-      const delay: number | undefined = CREATE_RETRY_DELAYS_MS[attempt - 1];
-      console.error("[gate] failed to create workflow instance", {
-        eventId: id,
-        attempt,
-        lastAttempt: delay === undefined,
-        err: String(err)
-      });
-      if (delay === undefined) return "failed";
-      await scheduler.wait(delay);
-    }
-  }
-}
-
-/**
- * Say in the thread that a message never reached its agents, because its
- * workflow could not be started, and take the 🛑 off it if it got one: nothing
- * is working on it. Gate-branded, like every notice of its own.
- * Best-effort: the `console.error` above is the record either way.
- */
-async function noticeMessageLost(
-  params: ClassifiedMessageParams,
-  reacted: boolean
-): Promise<void> {
-  try {
-    await postReply(
-      params.channelId,
-      replyThreadTs(params),
-      "⚠️ This message didn't reach its agents: the gate couldn't start handling it. Please send it again.",
-      null,
-      null
-    );
-  } catch (err) {
-    console.error("[gate] failed to post the lost-message notice", {
-      eventId: params.eventId,
-      err: String(err)
-    });
-  }
-  if (!reacted) return;
-  try {
-    await removeReaction(params.channelId, params.ts, STOP_REACTION);
-  } catch (err) {
-    console.error("[gate] failed to remove the stop reaction", {
-      eventId: params.eventId,
-      err: String(err)
-    });
-  }
-}
-
-/**
- * Add the 🛑 stop reaction to the trigger message inline, so it appears
- * immediately rather than after a workflow cold start. It both signals that
- * agents are working and gives the human a one-tap cancel affordance.
- * Best-effort: any failure here is logged but never affects the Slack ack. The
- * matching ReactionWorkflow is responsible for removing it.
- */
-async function addStopReaction(params: ClassifiedMessageParams): Promise<void> {
-  try {
-    await addReaction(params.channelId, params.ts, STOP_REACTION);
-  } catch (err) {
-    console.error("[gate] failed to add stop reaction", {
-      eventId: params.eventId,
-      err: String(err)
-    });
-  }
-}
-
-/** Notice posted when a message woke more agents than the gate may start. */
-function fanOutClampedText(resolved: number): string {
-  const skipped = resolved - MAX_WOKEN_AGENTS;
-  return `⚠️ This message reached ${resolved} agents, more than the gate's limit of ${MAX_WOKEN_AGENTS} per message. The first ${MAX_WOKEN_AGENTS} in name order were woken; the other ${skipped} ${skipped === 1 ? "was" : "were"} skipped.`;
-}
-
-/**
- * Hold one message's fan-out to {@link MAX_WOKEN_AGENTS}. `resolveTargets`
- * returns every agent attached to the channel, so nothing but configuration
- * bounds how wide a turn can go — and the ReactionWorkflow can only stop each
- * woken agent at its own deadline by spending a leg of its budget loop per
- * distinct expiry, which is why the woken set has to stay under the loop's leg
- * cap. Enforced here, the single point where the fan-out is decided, before the
- * reaction or either workflow sees a target.
- *
- * Never expected to bind: it takes a hundred agents woken by one message, and a
- * channel configured that way wants something other than a gate. So if it
- * does bind it is said out loud in both directions — a log line here and one line
- * in the thread (see {@link postFanOutClampedNotice}) — rather than agents going
- * quietly missing.
- *
- * The kept set is picked by agent name, not in whatever order the rows were read,
- * so a Slack redelivery of the same event wakes exactly the same 99 agents.
- * Otherwise a retry could dispatch a different subset under the same `event_id`,
- * and the dedupe anchors derived from it (workflow instance ids, task tokens)
- * would silently cover a different fan-out than the first delivery's.
- */
-function clampFanOut(
-  targets: ResolvedTarget[],
-  params: ClassifiedMessageParams
-): ResolvedTarget[] {
-  if (targets.length <= MAX_WOKEN_AGENTS) return targets;
-  console.error(
-    "[gate] fan-out over the woken-agent limit — skipping the excess",
-    {
-      eventId: params.eventId,
-      channelId: params.channelId,
-      resolved: targets.length,
-      limit: MAX_WOKEN_AGENTS
-    }
-  );
-  // Codepoint order on a unique key (agent names are the resolver's map key), so
-  // the choice is a function of the resolved set alone — no locale, no row order.
-  return [...targets]
-    .sort((a, b) =>
-      a.agent.name < b.agent.name ? -1 : a.agent.name > b.agent.name ? 1 : 0
-    )
-    .slice(0, MAX_WOKEN_AGENTS);
-}
-
-/**
- * Tell the thread that the clamp dropped agents, naming how many were resolved and
- * how many were skipped.
- *
- * Posted only by the delivery that actually created this event's workflows, which
- * is why it lives apart from {@link clampFanOut}: Slack redelivers the same
- * `event_id` freely, both workflow creates are deduped by their deterministic
- * instance ids, and a warning posted on the resolve/clamp path alone would repeat
- * in the thread for a fan-out that only ran once.
- *
- * Best-effort, like every other inline Slack call here: the agents that did fit
- * still run, and the `console.error` in `clampFanOut` is the durable record either
- * way.
- */
-async function postFanOutClampedNotice(
-  resolved: number,
-  params: ClassifiedMessageParams
-): Promise<void> {
-  try {
-    // App branding (null) — a gate notice, not an agent reply, posted where
-    // this message's replies go.
-    await postReply(
-      params.channelId,
-      replyThreadTs(params),
-      fanOutClampedText(resolved),
-      null,
-      null
-    );
-  } catch (err) {
-    console.error("[gate] failed to post the fan-out limit notice", {
-      eventId: params.eventId,
-      err: String(err)
-    });
-  }
-}
-
-/**
- * Kick off the parallel ReactionWorkflow that removes the 🛑 reaction once a
- * reply is posted (or on its timeout backstop). Best-effort and cosmetic: any
- * failure here is logged but never affects the Slack ack — the message
- * workflows remain authoritative. Duplicate Slack deliveries are deduped by the
- * deterministic instance id.
- */
-async function triggerReactionWorkflow(
-  workflow: Workflow,
-  params: ClassifiedMessageParams
-): Promise<boolean> {
-  try {
-    await workflow.create({
-      id: reactionInstanceId(params.eventId),
-      params: {
-        eventId: params.eventId,
-        channelId: params.channelId,
-        ts: params.ts
-      }
-    });
-    return true;
-  } catch (err) {
-    if (isInstanceExistsError(err)) return false; // duplicate delivery — already running
-    console.error("[gate] failed to start reaction workflow", {
-      eventId: params.eventId,
-      err: String(err)
-    });
-    return false;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Team-id guard — stored anchor check with isolate-level memoization
@@ -656,8 +387,8 @@ export function _resetAnchorCacheForTest(): void {
 /**
  * Isolate-level memo of the gate's public origin (the JWT `iss` + `jku` host
  * for remote agents). Discovered from the first *signature-verified* Slack
- * request and stored once per isolate, so the Message Workflow (which
- * has no `Request` in scope) can read it when signing gate tokens. Resets to
+ * request and stored once per isolate, so core's Workflows, which
+ * have no `Request` in scope, can read it when signing gate tokens. Resets to
  * null on cold start (new deploy, domain change), triggering a fresh write.
  */
 let cachedPublicUrl: string | null = null;
@@ -727,13 +458,12 @@ export async function guardTeamId(
 
 /**
  * Verify the Slack signature, classify the event, run the team-id guard,
- * trigger the matching Workflow, and return 200 before any agent work runs.
+ * hand it to core, and return 200 before any agent work runs.
  *
  * Returns 401 on bad signature, 403 on team_id mismatch, 400 on a malformed
  * delivery (an event envelope with no `event_id`), and 200 for everything else —
- * including ignored events, duplicate event_ids (native dedupe via instance id),
- * and Workflow create failures (logged but not surfaced, since all three tasks
- * run in ctx.waitUntil after the ack).
+ * including ignored events, event ids core has already seen, and a failure after
+ * the ack, which Slack never hears of. For a message, core tells its thread.
  */
 export async function handleSlackEvent(
   request: Request,
@@ -765,86 +495,8 @@ export async function handleSlackEvent(
     case "message": {
       const guardResponse = await guardTeamId(classification.params.teamId);
       if (guardResponse) return guardResponse;
-      const base = classification.params;
-      // Resolve, react, and fan out off-path so the 200 ack is never delayed.
-      // Resolving here (not in the workflow) lets us skip the 🛑 reaction and
-      // both workflows entirely when no agent is woken — no reaction flicker on
-      // channels without a channel_messages agent. waitUntil keeps the isolate
-      // alive until all tasks settle; each already swallows/logs its own errors.
-      ctx.waitUntil(
-        (async () => {
-          const resolved = await resolveTargets({
-            channelId: base.channelId,
-            text: base.editKind
-              ? `${base.text} ${base.prevText ?? ""}`.trim()
-              : base.text
-          });
-          const targets = clampFanOut(resolved, base);
-          if (targets.length === 0) {
-            console.log("[gate] no agent woken — staying silent", {
-              eventId: base.eventId,
-              channelId: base.channelId
-            });
-            return;
-          }
-          // An agent with a task open in this thread takes the message as more
-          // input to that task: no 🛑 of its own, and no budget. Only a message
-          // that starts a task for some agent gets them. The workflow decides
-          // for good, and gives a join it finds refused the 🛑 itself.
-          // A lookup that fails reads as no task open: the message gets its 🛑
-          // rather than being lost before its workflow starts.
-          const threadKey = threadKeyOf(base);
-          const open = await Promise.all(
-            targets.map((t) =>
-              getOpenAgentTaskInThread(
-                t.agent.name,
-                base.channelId,
-                threadKey
-              ).catch((err: unknown) => {
-                console.error("[gate] open-task lookup failed", {
-                  eventId: base.eventId,
-                  agent: t.agent.name,
-                  err: String(err)
-                });
-                return null;
-              })
-            )
-          );
-          const opens = open.some((row) => !row);
-          // One workflow instance per event handles every woken agent, local or
-          // remote; it dispatches each by `agent.kind` and owns the single
-          // collect-reaction signal for the event.
-          const [, , messageCreate] = await Promise.allSettled([
-            opens ? addStopReaction(base) : Promise.resolve(),
-            opens
-              ? triggerReactionWorkflow(slackEnv().REACTION_WORKFLOW, base)
-              : Promise.resolve(false),
-            triggerWorkflow(slackEnv().MESSAGE_WORKFLOW, {
-              ...base,
-              targets,
-              stopped: opens
-            })
-          ]);
-          const outcome: CreateOutcome =
-            messageCreate.status === "fulfilled"
-              ? messageCreate.value
-              : "failed";
-          if (outcome === "failed") {
-            await noticeMessageLost(base, opens);
-            return;
-          }
-          // The clamp notice is the only other user-visible post on this path,
-          // so it waits for the dedupe anchor to speak: the MessageWorkflow's
-          // create is what decides whether this delivery is the one that woke
-          // these agents, and a Slack retry of the same `event_id` is told the
-          // instance already exists. Posting it where the clamp is decided
-          // instead repeated the warning in the thread on every redelivery of a
-          // fan-out that ran once.
-          if (outcome === "created" && targets.length < resolved.length) {
-            await postFanOutClampedNotice(resolved.length, base);
-          }
-        })()
-      );
+      // Off-path, so the ack is never delayed.
+      ctx.waitUntil(inboundTurn(classification.params).then(receiveTurn));
       return OK();
     }
 
@@ -870,14 +522,17 @@ export async function handleSlackEvent(
       if (guardResponse) return guardResponse;
       const params = classification.params;
       // The gate pre-adds the 🛑 itself, which fires a reaction_added for the
-      // bot. Filter it here (getBotUserId is cached) so we don't spin a workflow
-      // — and never self-cancel — on our own reaction. Off-path so the ack is
-      // never delayed; the CancelWorkflow dedupes Slack retries by event_id.
+      // bot. Filter it here (getBotUserId is cached), so the gate never stops
+      // its own tasks. Off-path so the ack is never delayed.
       ctx.waitUntil(
         (async () => {
           const botUserId = await getBotUserId();
           if (botUserId && params.userId === botUserId) return;
-          await triggerWorkflow(slackEnv().CANCEL_WORKFLOW, params);
+          await receiveStop({
+            eventId: params.eventId,
+            message: { channelId: params.channelId, messageId: params.ts },
+            userId: params.userId
+          });
         })()
       );
       return OK();

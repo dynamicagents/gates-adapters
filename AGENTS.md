@@ -19,11 +19,17 @@ repository is its own root.
 
 An adapter is everything about one platform people talk on: its ingress and signature
 check, its interactivity, how a reply and a prompt render, the names of its
-users, its own Workflows. It lists the platform's channels too, and saves them in
-core, which keeps them for every gate. It implements `GateAdapter` from
-gates-core and never decides who may do what: the admin-channel check, which
-agent rows are built-ins, the verified origin and sanitising before storage
-stay in core.
+users. It lists the platform's channels too, and saves them in core, which keeps
+them for every gate. It implements `GateAdapter` from gates-core and never decides
+who may do what: the admin-channel check, which agent rows are built-ins, the
+verified origin and sanitising before storage stay in core.
+
+**What becomes of a message is core's.** Ingress puts a message, or a person's stop,
+in core's terms and hands it over with `receiveTurn` or `receiveStop`, from
+`@dynamicagents/gates-core/turns`. The fan-out, joining a task already open, its
+deadline, the notices and stopping it all happen there, the same on every
+platform. The adapter shows what core asks it to: `workStarted` and `workEnded`
+are the 🛑 going on a message and coming off.
 
 **The channel is the permission, so a user is an id and a name.** Whoever can
 post in a channel may use the agents in it, and gates-core's `AGENTS.md` has the
@@ -52,16 +58,15 @@ The adapter is [`src/slack/adapter.ts`](src/slack/adapter.ts) and the factory
 that installs it with core is [`src/slack/entry.ts`](src/slack/entry.ts). The
 rest of `src/slack/` is the Slack side of the gate:
 
-| area          | where                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts)                               |
-| interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts` |
-| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`     |
-| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                       |
-| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                            |
-| reactions     | `workflows/reaction.ts`, `workflows/reaction-helpers.ts`, `workflows/cancel.ts`                |
-| message flow  | `workflows/message.ts`, `workflows/message-helpers.ts`                                         |
-| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                          |
+| area          | where                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`turn.ts`](src/slack/turn.ts) |
+| interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`   |
+| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`       |
+| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                         |
+| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                              |
+| the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter   |
+| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                            |
 
 **The admin channel is an id the deploying gate configures.** `createSlackGate`
 refuses a value that is not a Slack channel id, and that is all this package
@@ -77,11 +82,9 @@ RPC method removed in the release that stops calling it. Order a model's exporte
 functions in `src/slack/db/models/` the way gates-core orders its storage models:
 create, read, update, delete.
 
-**Workflow step names, step return shapes and params are frozen.** An instance
-in flight across a deploy replays its cached steps on the new code. The rule and
-its reach are in gates-core's `AGENTS.md`. No spec holds the whole of it: two
-replay a shape an older release cached (`src/slack/workflows/cancel.spec.ts` and
-`src/slack/workflows/message-helpers.spec.ts`), and nothing else fails when one
+**`ReconcileWorkflow` is the one Workflow here, and its step names and return shapes
+are frozen.** An instance in flight across a deploy replays its cached steps on the
+new code. The rule is in gates-core's `AGENTS.md`, and no spec fails when one
 changes.
 
 ---

@@ -2,7 +2,7 @@
  * `@dynamicagents/gates-adapters/slack`: the Slack adapter for a gate built on
  * `@dynamicagents/gates-core`. A deploying gate calls
  * {@link createSlackGate} at the top level of its entry module and re-exports
- * the Workflow and Durable Object classes; the rest is what that gate's own
+ * the Workflow and Durable Object classes of both packages; the rest is what that gate's own
  * code (its built-in agents) reads of the Slack side.
  */
 
@@ -14,15 +14,10 @@ export {
 export { slackAdapter } from "./adapter.js";
 export { slackEnv, type SlackEnv } from "./env.js";
 
-// Workflow classes, also on the gate, for an entry module that re-exports them
-// by name.
-export { MessageWorkflow } from "./workflows/message.js";
+// The classes the runtime looks up by name, for an entry module to re-export:
+// the Workflow the cron starts and the Durable Object the Slack directory lives
+// in. Core's own are at `@dynamicagents/gates-core/worker`.
 export { ReconcileWorkflow } from "./workflows/reconcile.js";
-export { ReactionWorkflow } from "./workflows/reaction.js";
-export { CancelWorkflow } from "./workflows/cancel.js";
-
-// The Durable Object the Slack directory lives in, for an entry module to
-// re-export by name.
 export { SlackDirectory } from "./db/directory.js";
 
 // What the adapter keeps of its workspace: its users' names, and the team anchor.
@@ -50,10 +45,3 @@ export { slackTsToIso } from "./util/slack-ts.js";
 // and the modal that answers it. Exported so a deploying gate can check
 // that what its own agents ask renders within Slack's limits.
 export { formView, requestBlocks } from "./hitl/render.js";
-
-export type {
-  CancelWorkflowParams,
-  ClassifiedMessageParams,
-  MessageWorkflowParams,
-  ReactionWorkflowParams
-} from "./types.js";

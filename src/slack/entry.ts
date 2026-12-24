@@ -12,10 +12,6 @@ import { slackAdapter } from "./adapter.js";
 import type { SlackEnv } from "./env.js";
 import { handleSlackEvent } from "./slack-webhook-handler.js";
 import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
-import { CancelWorkflow } from "./workflows/cancel.js";
-import { MessageWorkflow } from "./workflows/message.js";
-import { ReactionWorkflow } from "./workflows/reaction.js";
-import { ReconcileWorkflow } from "./workflows/reconcile.js";
 
 /** What the deploying gate hands the Slack adapter. */
 export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
@@ -33,10 +29,7 @@ export interface SlackGateConfig<Env extends SlackEnv = SlackEnv> {
   builtins?: AdapterBuiltins<Env>;
 }
 
-/**
- * The installed Slack gate: core's handlers, Slack's ingress on top, and every
- * Workflow class the entry module must re-export under its `class_name`.
- */
+/** The installed Slack gate: core's handlers, with Slack's ingress on top. */
 export interface SlackGate<Env extends SlackEnv = SlackEnv> extends Gate<Env> {
   /**
    * Serve core's routes (JWKS, the push callback, the built-ins' own), then
@@ -50,16 +43,12 @@ export interface SlackGate<Env extends SlackEnv = SlackEnv> extends Gate<Env> {
   ): Promise<Response | null>;
   /** {@link SlackGate.handle}, with a 404 for a request nothing serves. */
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
-  MessageWorkflow: typeof MessageWorkflow;
-  ReconcileWorkflow: typeof ReconcileWorkflow;
-  ReactionWorkflow: typeof ReactionWorkflow;
-  CancelWorkflow: typeof CancelWorkflow;
 }
 
 /**
  * Slack's own routes, or `null` for a request that is not one. Each verifies
- * the Slack signature, acks within Slack's 3s budget, and runs the work
- * off-path in a Workflow or `ctx.waitUntil`.
+ * the Slack signature, acks within Slack's 3s budget, and runs the work off-path
+ * in `ctx.waitUntil`.
  */
 async function slackRoutes(
   request: Request,
@@ -68,9 +57,9 @@ async function slackRoutes(
   if (request.method !== "POST") return null;
   const { pathname } = new URL(request.url);
 
-  // Slack webhook ingest: classify the event and trigger the matching durable
-  // Workflow. The gate's public origin (JWT issuer and jku anchor) is
-  // recorded inside, only after the Slack signature has been verified.
+  // Slack webhook ingest: classify the event and hand it to core. The gate's
+  // public origin (JWT issuer and jku anchor) is recorded inside, only after the
+  // Slack signature has been verified.
   if (pathname === "/slack/events") return handleSlackEvent(request, ctx);
 
   // Slack Interactivity ingress: clicks and modal submissions from the
@@ -106,14 +95,19 @@ function assertAdminChannelId({ adminChannelId }: GateOptions): void {
  *
  * ```ts
  * const gate = createSlackGate({ options, builtins });
- * export const { MaintenanceWorkflow, MessageWorkflow, ... } = gate;
- * export { GateRegistry } from "@dynamicagents/gates-core/worker";
- * export { SlackDirectory } from "@dynamicagents/gates-adapters/slack";
+ * export {
+ *   CancelWorkflow,
+ *   GateRegistry,
+ *   MessageWorkflow
+ * } from "@dynamicagents/gates-core/worker";
+ * export {
+ *   ReconcileWorkflow,
+ *   SlackDirectory
+ * } from "@dynamicagents/gates-adapters/slack";
  * export default { fetch: gate.fetch, scheduled: gate.scheduled };
  * ```
  *
- * The cron starts Slack's ReconcileWorkflow (the adapter's `scheduled` hook),
- * then core's MaintenanceWorkflow.
+ * The cron starts Slack's ReconcileWorkflow, the adapter's `scheduled` hook.
  *
  * Throws a `GateSetupError` for an `adminChannelId` that is not a Slack channel
  * id, and for everything `createGate` refuses.
@@ -147,10 +141,6 @@ export function createSlackGate<Env extends SlackEnv>(
         (await handle(request, env, ctx)) ??
         new Response("Not found", { status: 404 })
       );
-    },
-    MessageWorkflow,
-    ReconcileWorkflow,
-    ReactionWorkflow,
-    CancelWorkflow
+    }
   };
 }

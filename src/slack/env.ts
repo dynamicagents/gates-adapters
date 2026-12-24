@@ -15,10 +15,7 @@ export interface SlackEnv extends GateEnv {
   SLACK_SIGNING_SECRET: string;
   /** The names of the workspace's users. Bound to {@link SlackDirectory}. */
   SLACK_DIRECTORY: DurableObjectNamespace<SlackDirectory>;
-  MESSAGE_WORKFLOW: Workflow;
   RECONCILE_WORKFLOW: Workflow;
-  REACTION_WORKFLOW: Workflow;
-  CANCEL_WORKFLOW: Workflow;
 }
 
 /**
