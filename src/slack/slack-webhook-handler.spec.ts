@@ -16,6 +16,7 @@ import {
   setConfig,
   SystemConfigKeys
 } from "../../test/helpers/app-configs.js";
+import { getSlackUserName } from "./db/models/users.js";
 import { MAX_WOKEN_AGENTS, STOP_REACTION } from "./workflows/reaction.js";
 import {
   completeAgentTask,
@@ -39,11 +40,7 @@ afterEach(() => {
 // Returns the spy so tests can assert on it. Because the handler now reads the
 // workflow bindings off the global `env`, the spy replaces the real create.
 function spyWorkflow(
-  binding:
-    | "MESSAGE_WORKFLOW"
-    | "REACTION_WORKFLOW"
-    | "LIFECYCLE_WORKFLOW"
-    | "CANCEL_WORKFLOW"
+  binding: "MESSAGE_WORKFLOW" | "REACTION_WORKFLOW" | "CANCEL_WORKFLOW"
 ) {
   return vi
     .spyOn(env[binding], "create")
@@ -547,14 +544,14 @@ describe("reaction workflow", () => {
     });
   });
 
-  it("does not react or start a removal workflow for lifecycle events", async () => {
+  it("does not react or start a removal workflow for someone joining the workspace", async () => {
     const reactionCreate = spyWorkflow("REACTION_WORKFLOW");
     const adds = captureAddReactions();
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvJoinNoReact",
       team_id: "T1",
-      event: { type: "member_joined_channel", user: "U2", channel: "C1" }
+      event: { type: "team_join", user: { id: "U2", name: "newbie" } }
     });
     const res = await post(body);
     expect(res.status).toBe(200);
@@ -639,60 +636,61 @@ describe("stop reaction (cancel)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Lifecycle Workflow
+// Workspace and channel membership, and message edits
 // ---------------------------------------------------------------------------
 
-describe("lifecycle events", () => {
-  it("triggers the Lifecycle Workflow for member_joined_channel", async () => {
-    const create = spyWorkflow("LIFECYCLE_WORKFLOW");
-    const body = JSON.stringify({
+describe("membership events", () => {
+  const teamJoin = (eventId: string, user: unknown) =>
+    JSON.stringify({
       type: "event_callback",
-      event_id: "EvJoin",
+      event_id: eventId,
       team_id: "T1",
-      event: { type: "member_joined_channel", user: "U2", channel: "C1" }
+      event: { type: "team_join", user }
     });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledWith({
-      id: "EvJoin",
-      params: expect.objectContaining({ type: "member_joined_channel" })
-    });
-  });
 
-  it("triggers the Lifecycle Workflow for member_left_channel", async () => {
-    const create = spyWorkflow("LIFECYCLE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvLeft",
-      event: { type: "member_left_channel", user: "U2", channel: "C1" }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledOnce();
-  });
-
-  it("triggers the Lifecycle Workflow for team_join", async () => {
-    const create = spyWorkflow("LIFECYCLE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvTeam",
-      team_id: "T1",
-      event: { type: "team_join", user: { id: "U9", name: "newbie" } }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          type: "team_join",
-          userId: "U9",
-          displayName: "newbie"
-        })
+  it("saves a new user's name from the team_join itself", async () => {
+    const res = await post(
+      teamJoin("EvTeam", {
+        id: "U9",
+        name: "newbie",
+        profile: { display_name: "New Bie" }
       })
     );
+    expect(res.status).toBe(200);
+    expect(await getSlackUserName("U9")).toBe("New Bie");
   });
 
+  it("ignores a team_join that names nobody", async () => {
+    const res = await post(teamJoin("EvNameless", { id: "U9" }));
+    expect(res.status).toBe(200);
+    expect(await getSlackUserName("U9")).toBeNull();
+  });
+
+  // Being able to post in a channel is the permission, so who joins or leaves
+  // one, the admin channel included, is nothing for the gate to record.
+  it.each(["member_joined_channel", "member_left_channel"])(
+    "ignores %s",
+    async (type) => {
+      const message = spyWorkflow("MESSAGE_WORKFLOW");
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const res = await post(
+        JSON.stringify({
+          type: "event_callback",
+          event_id: `Ev-${type}`,
+          team_id: "T1",
+          event: { type, user: "U2", channel: "C1" }
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(message).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith("[gate] event ignored", {
+        reason: `unsupported event: ${type}`
+      });
+    }
+  );
+});
+
+describe("message edits", () => {
   it("routes message_changed edits to the Message Workflow", async () => {
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
@@ -1012,7 +1010,6 @@ describe("lifecycle events", () => {
 describe("ignored events", () => {
   it("routes a bare channel message to the Message Workflow", async () => {
     const message = spyWorkflow("MESSAGE_WORKFLOW");
-    const lifecycle = spyWorkflow("LIFECYCLE_WORKFLOW");
     const body = JSON.stringify({
       type: "event_callback",
       event_id: "EvCh",
@@ -1028,7 +1025,6 @@ describe("ignored events", () => {
     const res = await post(body);
     expect(res.status).toBe(200);
     expect(message).toHaveBeenCalledOnce();
-    expect(lifecycle).not.toHaveBeenCalled();
   });
 
   it("acks 200 for a slash command", async () => {
@@ -1279,16 +1275,17 @@ describe("team guard", () => {
     expect(res.status).toBe(403);
   });
 
-  it("blocks lifecycle events with mismatching team_id", async () => {
+  it("blocks a team_join with a mismatching team_id, and saves no name", async () => {
     await setConfig(SystemConfigKeys.SLACK_TEAM_ID, "T_RIGHT");
     const body = JSON.stringify({
       type: "event_callback",
-      event_id: "EvBadLifecycle",
+      event_id: "EvBadTeamJoin",
       team_id: "T_WRONG",
-      event: { type: "member_joined_channel", user: "U2", channel: "C1" }
+      event: { type: "team_join", user: { id: "U2", name: "stranger" } }
     });
     const res = await post(body);
     expect(res.status).toBe(403);
+    expect(await getSlackUserName("U2")).toBeNull();
   });
 
   it("passes through when the event carries no team_id (skip-check path)", async () => {
@@ -1298,10 +1295,11 @@ describe("team guard", () => {
       type: "event_callback",
       event_id: "EvNoTeam",
       // no team_id field at the envelope level
-      event: { type: "member_left_channel", user: "U2", channel: "C1" }
+      event: { type: "team_join", user: { id: "U2", name: "newbie" } }
     });
     const res = await post(body);
     expect(res.status).toBe(200);
+    expect(await getSlackUserName("U2")).toBe("newbie");
   });
 
   it("url_verification challenge is never blocked by the team guard", async () => {

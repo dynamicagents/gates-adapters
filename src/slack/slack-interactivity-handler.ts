@@ -51,7 +51,7 @@ import {
 } from "./wrappers/slack.js";
 import { isRecord } from "./util/json.js";
 import { getSlackChannelName } from "./db/models/channels.js";
-import { getSlackUser } from "./db/models/users.js";
+import { getSlackUserName } from "./db/models/users.js";
 
 const OK = () => new Response("ok", { status: 200 });
 
@@ -143,19 +143,19 @@ function reopenedBlocks(blocks: readonly unknown[], note: string): unknown[] {
  */
 /**
  * The `<turn>` an answer is sent in: whoever answered, where the question was
- * asked, and now. Resolved the way a message's author and channel are, falling
- * back to the ids.
+ * asked, and now. Resolved the way a message's author and channel are, each named
+ * by its id when the directory has no name for it.
  */
 async function answerTurnContext(
   channelId: string,
   answeredBy: string
 ): Promise<TurnContext> {
-  const [user, channelName] = await Promise.all([
-    getSlackUser(answeredBy),
+  const [displayName, channelName] = await Promise.all([
+    getSlackUserName(answeredBy),
     getSlackChannelName(channelId)
   ]);
   return {
-    author: { id: answeredBy, label: user?.displayName ?? answeredBy },
+    author: { id: answeredBy, displayName },
     channel: channelName ?? channelId,
     at: new Date().toISOString()
   };

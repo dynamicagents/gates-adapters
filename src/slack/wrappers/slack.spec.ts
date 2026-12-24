@@ -3,7 +3,6 @@ import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   iterateSlackUsers,
   iterateSlackChannels,
-  fetchChannelMemberIds,
   getBotUserId,
   postReply,
   postBlocks,
@@ -11,7 +10,6 @@ import {
   removeReaction,
   _resetBotInfoCacheForTest
 } from "./slack.js";
-import type { SlackUserInfo } from "./slack.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,10 +23,10 @@ describe("iterateSlackUsers", () => {
     stubSlack((method, body) => {
       if (method !== "users.list") return { ok: true };
       return body.get("cursor")
-        ? { ok: true, members: [{ id: "U2" }] }
+        ? { ok: true, members: [{ id: "U2", name: "two" }] }
         : {
             ok: true,
-            members: [{ id: "U1" }],
+            members: [{ id: "U1", name: "one" }],
             response_metadata: { next_cursor: "c2" }
           };
     });
@@ -37,7 +35,7 @@ describe("iterateSlackUsers", () => {
     expect(ids).toEqual(["U1", "U2"]);
   });
 
-  it("normalizes flags and prefers display name", async () => {
+  it("prefers the display name, and skips a user with no name", async () => {
     stubSlack((method) =>
       method === "users.list"
         ? {
@@ -45,48 +43,23 @@ describe("iterateSlackUsers", () => {
             members: [
               {
                 id: "U1",
-                is_primary_owner: true,
-                profile: { display_name: "Owner", real_name: "Owner Real" }
+                name: "ada",
+                profile: { display_name: "Ada", real_name: "Ada Lovelace" }
               },
-              { id: "U2", is_admin: true, name: "adminuser" },
-              { id: "U3", deleted: true }
+              { id: "U2", profile: { display_name: "", real_name: "Bo" } },
+              { id: "U3" },
+              { id: "U4", name: "cy" }
             ]
           }
         : { ok: true }
     );
-    const users: SlackUserInfo[] = [];
+    const users: { id: string; displayName: string }[] = [];
     for await (const u of iterateSlackUsers()) users.push(u);
-    expect(users[0]).toMatchObject({
-      id: "U1",
-      isPrimaryOwner: true,
-      displayName: "Owner"
-    });
-    expect(users[1]).toMatchObject({
-      id: "U2",
-      isPrimaryOwner: false,
-      displayName: "adminuser"
-    });
-    expect(users[2]).toMatchObject({
-      id: "U3",
-      deleted: true
-    });
-  });
-});
-
-describe("fetchChannelMemberIds", () => {
-  it("follows the cursor and unions members", async () => {
-    stubSlack((method, body) => {
-      if (method !== "conversations.members") return { ok: true };
-      return body.get("cursor")
-        ? { ok: true, members: ["U3"] }
-        : {
-            ok: true,
-            members: ["U1", "U2"],
-            response_metadata: { next_cursor: "c2" }
-          };
-    });
-    const ids = await fetchChannelMemberIds("C1");
-    expect([...ids].sort()).toEqual(["U1", "U2", "U3"]);
+    expect(users).toEqual([
+      { id: "U1", displayName: "Ada" },
+      { id: "U2", displayName: "Bo" },
+      { id: "U4", displayName: "cy" }
+    ]);
   });
 });
 

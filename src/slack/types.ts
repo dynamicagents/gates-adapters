@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import type { ResolvedTarget } from "@dynamicagents/gates-core/routing";
+import type { UpsertSlackUserInput } from "./db/models/users.js";
 
 /** Classifier output for a message event — before targets are resolved. */
 export interface ClassifiedMessageParams {
@@ -32,18 +33,6 @@ export interface MessageWorkflowParams extends ClassifiedMessageParams {
    * again later, and squares the two.
    */
   stopped?: boolean;
-}
-
-export interface LifecycleWorkflowParams {
-  eventId: string;
-  type: string;
-  subtype?: string;
-  channelId?: string;
-  userId?: string;
-  teamId?: string;
-  /** Display name extracted from the Slack envelope at classify time (team_join only). */
-  displayName?: string | null;
-  raw: Record<string, unknown>;
 }
 
 /**
@@ -83,7 +72,8 @@ export interface ReactionWorkflowParams {
 export type Classification =
   | { kind: "challenge"; challenge: string }
   | { kind: "message"; params: ClassifiedMessageParams }
-  | { kind: "lifecycle"; params: LifecycleWorkflowParams }
+  /** Someone joined the workspace: their name is saved, and nothing else runs. */
+  | { kind: "user-joined"; user: UpsertSlackUserInput; teamId?: string }
   | { kind: "cancel"; params: CancelWorkflowParams }
   | { kind: "ignore"; reason: string }
   /**

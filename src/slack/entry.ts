@@ -9,7 +9,6 @@ import type { SlackEnv } from "./env.js";
 import { handleSlackEvent } from "./slack-webhook-handler.js";
 import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
 import { CancelWorkflow } from "./workflows/cancel.js";
-import { LifecycleWorkflow } from "./workflows/lifecycle.js";
 import { MessageWorkflow } from "./workflows/message.js";
 import { ReactionWorkflow } from "./workflows/reaction.js";
 import { ReconcileWorkflow } from "./workflows/reconcile.js";
@@ -44,7 +43,6 @@ export interface SlackGate<Env extends SlackEnv = SlackEnv> extends Gate<Env> {
   /** {@link SlackGate.handle}, with a 404 for a request nothing serves. */
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
   MessageWorkflow: typeof MessageWorkflow;
-  LifecycleWorkflow: typeof LifecycleWorkflow;
   ReconcileWorkflow: typeof ReconcileWorkflow;
   ReactionWorkflow: typeof ReactionWorkflow;
   CancelWorkflow: typeof CancelWorkflow;
@@ -122,7 +120,6 @@ export function createSlackGate<Env extends SlackEnv>(
       );
     },
     MessageWorkflow,
-    LifecycleWorkflow,
     ReconcileWorkflow,
     ReactionWorkflow,
     CancelWorkflow

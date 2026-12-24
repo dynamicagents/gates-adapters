@@ -102,7 +102,6 @@ describe("createSlackGate", () => {
     const gate = installSlackGate();
     for (const name of [
       "MessageWorkflow",
-      "LifecycleWorkflow",
       "ReconcileWorkflow",
       "ReactionWorkflow",
       "CancelWorkflow",

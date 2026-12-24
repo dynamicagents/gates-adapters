@@ -4,16 +4,12 @@ import {
   SlackChannels,
   type UpsertSlackChannelInput
 } from "./models/channels.js";
-import {
-  SlackUsers,
-  type SlackUserRow,
-  type UpsertSlackUserInput
-} from "./models/users.js";
+import { SlackUsers, type UpsertSlackUserInput } from "./models/users.js";
 
 /**
- * The Slack channel's own tables, the users and channels of its workspace, on
- * one Durable Object's SQLite beside core's registry. Its own object, so core
- * never learns a channel's tables.
+ * The Slack channel's own tables, the names of its workspace's users and
+ * channels, on one Durable Object's SQLite beside core's registry. Its own
+ * object, so core never learns a channel's tables.
  *
  * It is built as core's `GateRegistry` is, and its rules hold here: a model
  * class owns its table and its SQL, the methods only forward, and none is
@@ -36,16 +32,8 @@ export class SlackDirectory extends DurableObject<SlackEnv> {
     this.#users.upsert(user);
   }
 
-  getSlackUser(slackUserId: string): SlackUserRow | null {
-    return this.#users.get(slackUserId);
-  }
-
-  listActiveSlackUserIds(): string[] {
-    return this.#users.activeIds();
-  }
-
-  markUserDeleted(slackUserId: string, deleted: boolean): void {
-    this.#users.markDeleted(slackUserId, deleted);
+  getSlackUserName(slackUserId: string): string | null {
+    return this.#users.name(slackUserId);
   }
 
   // Channels: src/slack/db/models/channels.ts

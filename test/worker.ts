@@ -12,7 +12,6 @@ export {
 } from "@dynamicagents/gates-core/worker";
 export {
   CancelWorkflow,
-  LifecycleWorkflow,
   MessageWorkflow,
   ReactionWorkflow,
   ReconcileWorkflow,

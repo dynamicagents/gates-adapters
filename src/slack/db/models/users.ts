@@ -6,64 +6,30 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import { directory } from "../stub.js";
 
-/**
- * A user of the Slack workspace, keyed by the stable Slack user id (`U…`).
- *
- * `isPrimaryOwner` is authoritative from `users.list` (reconcile), and a
- * membership event never writes it. `isOrgAdmin` is the exception, and the
- * exception is the point: it holds membership of the admin channel, which *is*
- * the admin permission, so the lifecycle workflow writes it the moment somebody
- * joins or leaves rather than leaving them to find out at the next nightly run.
- * Reconcile derives the same value from the same channel and so repairs any
- * event it missed.
- */
-export interface SlackUserRow {
-  slackUserId: string;
-  displayName: string | null;
-  isPrimaryOwner: boolean;
-  isOrgAdmin: boolean;
-  deleted: boolean;
-  /** Unix seconds. */
-  createdAt: number;
-  updatedAt: number;
-}
-
 export interface UpsertSlackUserInput {
   slackUserId: string;
-  displayName?: string | null;
-  isPrimaryOwner?: boolean;
-  isOrgAdmin?: boolean;
-  deleted?: boolean;
+  displayName: string;
 }
 
+/**
+ * The names of the workspace's users, keyed by the stable Slack user id (`U…`).
+ * Kept upserted by reconcile from `users.list`, and by a `team_join` for someone
+ * new, so the message hot path names a turn's author with a single read instead
+ * of a Slack call.
+ *
+ * A name is all it holds. Being able to post in a channel is the permission, so
+ * there is nothing about a person to look up before acting on their message.
+ */
 const STEPS: readonly TableStep[] = [
   (sql) => {
     sql`CREATE TABLE slack_users (
       slack_user_id TEXT PRIMARY KEY NOT NULL,
-      display_name TEXT,
-      is_primary_owner INTEGER NOT NULL DEFAULT 0,
-      is_org_admin INTEGER NOT NULL DEFAULT 0,
-      deleted INTEGER NOT NULL DEFAULT 0,
+      display_name TEXT NOT NULL,
       created_at INTEGER NOT NULL DEFAULT (unixepoch()),
       updated_at INTEGER NOT NULL DEFAULT (unixepoch())
     )`;
   }
 ];
-
-interface StoredSlackUser {
-  slack_user_id: string;
-  display_name: string | null;
-  is_primary_owner: number;
-  is_org_admin: number;
-  deleted: number;
-  created_at: number;
-  updated_at: number;
-}
-
-/** A flag as it is stored, or `null` for one the caller did not give. */
-function flag(value: boolean | undefined): number | null {
-  return value === undefined ? null : Number(value);
-}
 
 /** The user table, inside the directory. */
 export class SlackUsers {
@@ -75,61 +41,26 @@ export class SlackUsers {
   }
 
   upsert(user: UpsertSlackUserInput): void {
-    const displayName = user.displayName ?? null;
-    const isPrimaryOwner = flag(user.isPrimaryOwner);
-    const isOrgAdmin = flag(user.isOrgAdmin);
-    const deleted = flag(user.deleted);
     this.#sql`
-      INSERT INTO slack_users (
-        slack_user_id, display_name, is_primary_owner, is_org_admin, deleted
-      ) VALUES (
-        ${user.slackUserId}, ${displayName}, coalesce(${isPrimaryOwner}, 0),
-        coalesce(${isOrgAdmin}, 0), coalesce(${deleted}, 0)
-      )
+      INSERT INTO slack_users (slack_user_id, display_name)
+      VALUES (${user.slackUserId}, ${user.displayName})
       ON CONFLICT (slack_user_id) DO UPDATE SET
-        display_name = coalesce(${displayName}, display_name),
-        is_primary_owner = coalesce(${isPrimaryOwner}, is_primary_owner),
-        is_org_admin = coalesce(${isOrgAdmin}, is_org_admin),
-        deleted = coalesce(${deleted}, deleted),
+        display_name = excluded.display_name,
         updated_at = unixepoch()`;
   }
 
-  get(slackUserId: string): SlackUserRow | null {
-    const [row] = this.#sql<StoredSlackUser>`
-      SELECT * FROM slack_users WHERE slack_user_id = ${slackUserId}`;
-    if (!row) return null;
-    return {
-      slackUserId: row.slack_user_id,
-      displayName: row.display_name,
-      isPrimaryOwner: row.is_primary_owner !== 0,
-      isOrgAdmin: row.is_org_admin !== 0,
-      deleted: row.deleted !== 0,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at
-    };
-  }
-
-  activeIds(): string[] {
-    return this.#sql<{ slack_user_id: string }>`
-      SELECT slack_user_id FROM slack_users WHERE deleted = 0`.map(
-      (row) => row.slack_user_id
-    );
-  }
-
-  markDeleted(slackUserId: string, deleted: boolean): void {
-    this.#sql`
-      UPDATE slack_users
-      SET deleted = ${Number(deleted)}, updated_at = unixepoch()
+  name(slackUserId: string): string | null {
+    const [row] = this.#sql<{ display_name: string }>`
+      SELECT display_name FROM slack_users
       WHERE slack_user_id = ${slackUserId}`;
+    return row?.display_name ?? null;
   }
 }
 
 /**
- * Insert or update a user, keyed by slack_user_id. On conflict we update ONLY
- * the fields the caller explicitly provided: a membership-derived upsert (id
- * only) never clobbers owner/admin flags learned from users.list. A null
- * display name likewise never overwrites a known one. This idempotency is what
- * keeps lifecycle events and cron reconcile safe to interleave in any order.
+ * Insert or update a user, keyed by slack user id. On conflict we refresh the
+ * name (catches renames) and the timestamp. Idempotent, so a `team_join` and
+ * reconcile can interleave in any order.
  */
 export async function upsertSlackUser(
   input: UpsertSlackUserInput
@@ -137,24 +68,9 @@ export async function upsertSlackUser(
   await directory().upsertSlackUser(input);
 }
 
-export async function getSlackUser(
+/** The display name for a user id, or null for one not synced yet. */
+export async function getSlackUserName(
   slackUserId: string
-): Promise<SlackUserRow | null> {
-  return directory().getSlackUser(slackUserId);
-}
-
-/**
- * Currently-active user ids (deleted = false). Used for reconcile's
- * deactivation sweep so we mark each user deleted at most once, rather than
- * re-marking already-deactivated users on every run.
- */
-export async function listActiveSlackUserIds(): Promise<Set<string>> {
-  return new Set(await directory().listActiveSlackUserIds());
-}
-
-export async function markUserDeleted(
-  slackUserId: string,
-  deleted: boolean
-): Promise<void> {
-  await directory().markUserDeleted(slackUserId, deleted);
+): Promise<string | null> {
+  return directory().getSlackUserName(slackUserId);
 }

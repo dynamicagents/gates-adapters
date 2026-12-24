@@ -9,6 +9,7 @@ import { isRecord, str } from "./util/json.js";
 import { normalizeWhitespace } from "./util/text-diff.js";
 import { pickDisplayName } from "./util/slack-text.js";
 import { getSlackTeamId } from "./db/models/configs.js";
+import { upsertSlackUser } from "./db/models/users.js";
 import {
   getOpenAgentTaskInThread,
   recordVerifiedOrigin
@@ -30,22 +31,10 @@ import type { ResolvedTarget } from "@dynamicagents/gates-core/routing";
 import type {
   ClassifiedMessageParams,
   MessageWorkflowParams,
-  LifecycleWorkflowParams,
   CancelWorkflowParams,
   Classification
 } from "./types.js";
-export type {
-  MessageWorkflowParams,
-  LifecycleWorkflowParams,
-  CancelWorkflowParams,
-  Classification
-};
-
-const LIFECYCLE_EVENT_TYPES = new Set([
-  "member_joined_channel",
-  "member_left_channel",
-  "team_join"
-]);
+export type { MessageWorkflowParams, CancelWorkflowParams, Classification };
 
 const MESSAGE_EDIT_SUBTYPES = new Set(["message_changed", "message_deleted"]);
 
@@ -132,9 +121,10 @@ function isNoOpEdit(edit: MessageEdit): boolean {
  * handleSlackEvent — not directly.
  *
  * Note: parseSlackWebhookBody only types app_mention, direct_message,
- * slash/interactive, and url_verification. Lifecycle events arrive as
- * kind:"unsupported" with the event type on payload.type and the full
- * envelope on payload.raw, so we classify those from raw.
+ * slash/interactive, and url_verification. Every other event (a channel
+ * message, a reaction, a `team_join`) arrives as kind:"unsupported" with the
+ * event type on payload.type and the full envelope on payload.raw, so we
+ * classify those from raw.
  */
 export function classifyEvent(payload: SlackWebhookPayload): Classification {
   // Returned above the event-id gate: a challenge carries no `event_id`.
@@ -143,7 +133,7 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
   }
 
   // `unsupported` is the adapter's catch-all (`raw: unknown`), so it carries both
-  // real Events API envelopes (lifecycle, reactions, channel messages) and any
+  // real Events API envelopes (joins, reactions, channel messages) and any
   // other POST that reached this route. Only an `event_callback` envelope is an
   // event delivery and therefore owes us an `event_id`.
   const envelope =
@@ -299,35 +289,24 @@ export function classifyEvent(payload: SlackWebhookPayload): Classification {
         };
       }
 
-      const isLifecycle = LIFECYCLE_EVENT_TYPES.has(eventType);
-      if (isLifecycle) {
-        // For team_join, the user field is an object — extract the display name
-        // here so the Workflow handler receives it directly on params.displayName
-        // rather than re-digging the raw envelope.
-        let displayName: string | null = null;
-        if (eventType === "team_join") {
-          const user = event && isRecord(event.user) ? event.user : undefined;
-          const profile =
-            user && isRecord(user.profile) ? user.profile : undefined;
-          displayName = pickDisplayName(
-            str(profile?.display_name),
-            str(profile?.real_name),
-            str(user?.name)
-          );
+      // Someone new in the workspace. The event carries their profile, so their
+      // name is saved now rather than at the next reconcile.
+      if (eventType === "team_join" && event) {
+        const user = isRecord(event.user) ? event.user : undefined;
+        const profile = isRecord(user?.profile) ? user.profile : undefined;
+        const slackUserId = str(user?.id);
+        const displayName = pickDisplayName(
+          str(profile?.display_name),
+          str(profile?.real_name),
+          str(user?.name)
+        );
+        if (!slackUserId || !displayName) {
+          return { kind: "ignore", reason: "team_join without a user or name" };
         }
-
         return {
-          kind: "lifecycle",
-          params: {
-            eventId,
-            type: eventType,
-            subtype,
-            channelId: event ? str(event.channel) : undefined,
-            userId: event ? userIdOf(event.user) : undefined,
-            teamId: envelope ? str(envelope.team_id) : undefined,
-            displayName,
-            raw: envelope ?? {}
-          }
+          kind: "user-joined",
+          user: { slackUserId, displayName },
+          teamId: envelope ? str(envelope.team_id) : undefined
         };
       }
 
@@ -458,7 +437,7 @@ const CREATE_RETRY_DELAYS_MS = [1_000, 3_000] as const;
  */
 async function triggerWorkflow(
   workflow: Workflow,
-  params: MessageWorkflowParams | LifecycleWorkflowParams | CancelWorkflowParams
+  params: MessageWorkflowParams | CancelWorkflowParams
 ): Promise<CreateOutcome> {
   const id = params.eventId;
   for (let attempt = 1; ; attempt++) {
@@ -868,11 +847,19 @@ export async function handleSlackEvent(
       return OK();
     }
 
-    case "lifecycle": {
-      const guardResponse = await guardTeamId(classification.params.teamId);
+    case "user-joined": {
+      const guardResponse = await guardTeamId(classification.teamId);
       if (guardResponse) return guardResponse;
+      const { user } = classification;
+      // One idempotent write, so no Workflow: should it fail, their turns name
+      // them by id until the next reconcile saves it.
       ctx.waitUntil(
-        triggerWorkflow(slackEnv().LIFECYCLE_WORKFLOW, classification.params)
+        upsertSlackUser(user).catch((err: unknown) => {
+          console.error("[gate] failed to save a new user's name", {
+            userId: user.slackUserId,
+            err: String(err)
+          });
+        })
       );
       return OK();
     }

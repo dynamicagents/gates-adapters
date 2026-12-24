@@ -3,7 +3,7 @@ import type {
   ClassifiedMessageParams,
   MessageWorkflowParams
 } from "../types.js";
-import { buildUserAuthContext } from "../auth/authorize.js";
+import { getSlackUserName } from "../db/models/users.js";
 import { slackEnv } from "../env.js";
 import {
   BuiltinUnavailableError,
@@ -70,7 +70,11 @@ export interface AgentPlan {
   // No display name / icon here: the workflow only dispatches, it never posts an
   // agent's reply. Rendering identity is resolved at the delivery boundary
   // (`agentRenderIdentity`) from the agent row current when the reply lands.
-  user: Awaited<ReturnType<typeof buildUserAuthContext>>;
+  /**
+   * Who wrote the message, for the `<turn>` wrapper. A frozen shape: it is
+   * cached in the `resolve` step's output, so neither property is renamed.
+   */
+  user: { slackUserId: string; displayName: string | null };
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +133,7 @@ export function startedBy(p: MessageWorkflowParams): string {
   return p.editKind ? STARTED_BY_PROCESS : p.userId;
 }
 
-/** Build dispatch plans from the targets resolved in the handler + auth context. */
+/** Build dispatch plans from the targets resolved in the handler + their author. */
 export async function resolveMessage(
   p: MessageWorkflowParams
 ): Promise<AgentPlan[]> {
@@ -137,9 +141,11 @@ export async function resolveMessage(
   if (targets.length === 0) return [];
 
   // `userId` is guaranteed by the classifier (message events without a sender
-  // are ignored), so every caller has an auth context — unknown users get a
-  // zero-permission one rather than null.
-  const user = await buildUserAuthContext(p.userId);
+  // are ignored). A user the directory has no name for yet is named by id.
+  const user = {
+    slackUserId: p.userId,
+    displayName: await getSlackUserName(p.userId)
+  };
   return targets.map((t) => ({
     agent: {
       name: t.agent.name,
@@ -382,9 +388,7 @@ function payloadFor(
       messageId: p.ts
     },
     channelName: plan.channelName,
-    // The cached plan carries the Slack auth context; only who wrote the turn
-    // crosses to the agent, inside the `<turn>` wrapper.
-    caller: {
+    author: {
       id: plan.user.slackUserId,
       displayName: plan.user.displayName
     },

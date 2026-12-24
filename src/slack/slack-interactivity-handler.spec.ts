@@ -382,7 +382,7 @@ function turnBody(text: string): string | undefined {
  */
 const WRAPPER_BYTES = new TextEncoder().encode(
   renderTurn("", {
-    author: { id: "U1", label: "U1" },
+    author: { id: "U1", displayName: null },
     channel: "C1",
     at: new Date(0).toISOString()
   })

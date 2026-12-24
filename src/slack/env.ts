@@ -13,10 +13,9 @@ export interface SlackEnv extends GateEnv {
   SLACK_BOT_TOKEN: string;
   /** Verifies the signature on every `/slack/events` and `/slack/interactivity` request. */
   SLACK_SIGNING_SECRET: string;
-  /** The workspace's users and channels. Bound to {@link SlackDirectory}. */
+  /** The names of the workspace's users and channels. Bound to {@link SlackDirectory}. */
   SLACK_DIRECTORY: DurableObjectNamespace<SlackDirectory>;
   MESSAGE_WORKFLOW: Workflow;
-  LIFECYCLE_WORKFLOW: Workflow;
   RECONCILE_WORKFLOW: Workflow;
   REACTION_WORKFLOW: Workflow;
   CANCEL_WORKFLOW: Workflow;

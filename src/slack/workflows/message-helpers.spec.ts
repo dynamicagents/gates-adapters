@@ -10,17 +10,19 @@ import {
   dispatchMessage,
   feedText,
   replyThreadTs,
+  resolveMessage,
   startedBy,
   ensureStopReaction,
   taskContextId,
   threadKeyOf,
   type AgentPlan
 } from "./message-helpers.js";
-import { registerAgent } from "@dynamicagents/gates-core/storage";
+import { getAgent, registerAgent } from "@dynamicagents/gates-core/storage";
 import {
   createAgentTask,
   STARTED_BY_PROCESS
 } from "@dynamicagents/gates-core/storage";
+import { upsertSlackUser } from "../db/models/users.js";
 import type { MessageWorkflowParams } from "../types.js";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
@@ -251,9 +253,7 @@ describe("dispatchMessage", () => {
       channelName: null,
       user: {
         slackUserId: "U1",
-        displayName: null,
-        isPrimaryOwner: false,
-        isOrgAdmin: false
+        displayName: null
       }
     };
     // The task row `record-tasks` writes first, whose contextId the dispatch
@@ -296,9 +296,7 @@ describe("taskContextId", () => {
     channelName: null,
     user: {
       slackUserId: "U1",
-      displayName: null,
-      isPrimaryOwner: false,
-      isOrgAdmin: false
+      displayName: null
     }
   });
 
@@ -344,6 +342,41 @@ describe("resolveMessage (via webhook handler)", () => {
     } finally {
       await introspector.dispose();
     }
+  });
+});
+
+describe("resolveMessage", () => {
+  /** The author each plan of a message by U1 carries. */
+  async function authorOf(): Promise<AgentPlan["user"]> {
+    const agent = {
+      name: "alpha",
+      kind: "remote" as const,
+      a2aEndpoint: "https://alpha.example.com/a2a",
+      tenantId: "main"
+    };
+    await registerAgent({ ...agent, notifyOn: "mention" });
+    const row = (await getAgent("alpha"))!;
+    const [plan] = await resolveMessage(
+      makeParams({
+        targets: [{ kind: "agent", agent: row, text: "", channelName: null }]
+      })
+    );
+    return plan!.user;
+  }
+
+  it("names the author from the directory", async () => {
+    await upsertSlackUser({ slackUserId: "U1", displayName: "Ada" });
+    expect(await authorOf()).toStrictEqual({
+      slackUserId: "U1",
+      displayName: "Ada"
+    });
+  });
+
+  it("plans a message by someone the directory has no name for yet", async () => {
+    expect(await authorOf()).toStrictEqual({
+      slackUserId: "U1",
+      displayName: null
+    });
   });
 });
 

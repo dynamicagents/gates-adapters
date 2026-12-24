@@ -45,7 +45,6 @@ export {
 } from "@dynamicagents/gates-core/worker";
 export {
   CancelWorkflow,
-  LifecycleWorkflow,
   MessageWorkflow,
   ReactionWorkflow,
   ReconcileWorkflow,
@@ -68,8 +67,8 @@ export default {
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
   the Workflow bindings and the directory, on top of core's `GateEnv`. The
   deploying Worker's generated `Env` satisfies it under the same names.
-- The workspace's users and channels live in a Durable Object, `SlackDirectory`,
-  beside core's `GateRegistry`. Each creates its own tables:
+- The names of the workspace's users and channels live in a Durable Object,
+  `SlackDirectory`, beside core's `GateRegistry`. Each creates its own tables:
 
   ```jsonc
   // wrangler.jsonc
@@ -93,8 +92,9 @@ and their own routes. Without `builtins`, a registry row of kind `local` is
 refused at dispatch. slack-gate's builtins module is a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
-`slackChannel`, the directory's users and channels, the Slack text helpers, and
-the prompt renderers. [`src/slack/index.ts`](src/slack/index.ts) is the list.
+`slackChannel`, the directory's names of users and channels, the Slack text
+helpers, and the prompt renderers.
+[`src/slack/index.ts`](src/slack/index.ts) is the list.
 
 ## Working on this package
 

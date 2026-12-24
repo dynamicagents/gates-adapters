@@ -42,7 +42,7 @@ import {
 
 /** The `<turn>` a form's answers are sent in, and the bytes it adds. */
 const TURN: TurnContext = {
-  author: { id: "U1", label: "Ada" },
+  author: { id: "U1", displayName: "Ada" },
   channel: "general",
   at: "2026-01-01T00:00:00.000Z"
 };

@@ -18,11 +18,18 @@ shown either, because each repository is its own root.
 ## What a channel owns, and what it does not
 
 A channel is everything about one place people talk: its ingress and signature
-check, its interactivity, how a reply and a prompt render, its directory of
+check, its interactivity, how a reply and a prompt render, the names of its
 users and channels, its own Workflows. It implements `ChannelAdapter` from
 gates-core and never decides who may do what: the admin-channel check, which
 agent rows are built-ins, the verified origin and sanitising before storage
 stay in core.
+
+**The channel is the permission, so a user is an id and a name.** Whoever can
+post in a channel may use the agents in it, and gates-core's `AGENTS.md` has the
+rule, under "Trust anchors stay in core". So a channel package keeps nothing
+about a person's standing: no roles, no admin flag, no record of who is in which
+channel. It names a turn's author, mentions people and says who answered, and
+decides nothing by any of it.
 
 **A channel never imports `@dynamicagents/agents-core`.** The built-in agents run on
 the agent runtime, so they stay in the deploying gate, which builds a
@@ -49,8 +56,8 @@ rest of `src/slack/` is the Slack side of the gate:
 | ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts)                               |
 | interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts` |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`     |
-| directory     | [`db/`](src/slack/db/) (users, channels, the team anchor), `auth/authorize.ts`                 |
-| sync          | `workflows/lifecycle.ts`, `workflows/reconcile.ts`                                             |
+| directory     | [`db/`](src/slack/db/) (names of users and channels, the team anchor)                          |
+| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                            |
 | reactions     | `workflows/reaction.ts`, `workflows/reaction-helpers.ts`, `workflows/cancel.ts`                |
 | message flow  | `workflows/message.ts`, `workflows/message-helpers.ts`                                         |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                          |

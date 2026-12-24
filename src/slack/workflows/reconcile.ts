@@ -2,11 +2,7 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { SlackEnv } from "../env.js";
 import { ADMIN_CHANNEL_NAME } from "../config.js";
-import {
-  upsertSlackUser,
-  markUserDeleted,
-  listActiveSlackUserIds
-} from "../db/models/users.js";
+import { upsertSlackUser } from "../db/models/users.js";
 import {
   getAdminChannelId,
   setAdminChannelId
@@ -19,15 +15,12 @@ import {
 import {
   iterateSlackUsers,
   iterateSlackChannels,
-  fetchChannelMemberIds,
-  getBotUserId,
   getBotInfo
 } from "../wrappers/slack.js";
 
 export interface ReconcileResult {
   channelsUpserted: number;
   usersUpserted: number;
-  usersDeactivated: number;
   /** True only when the Slack team_id anchor was pinned for the first time. */
   teamIdBootstrapped: boolean;
 }
@@ -41,13 +34,8 @@ export interface ChannelSyncResult {
   channelsUpserted: number;
 }
 
-export interface AdminChannelResult {
-  channelId: string | null;
-}
-
 export interface UserSyncResult {
   usersUpserted: number;
-  usersDeactivated: number;
 }
 
 type ReconcileWorkflowPayload = Record<string, never>;
@@ -101,81 +89,30 @@ export async function syncChannels(): Promise<ChannelSyncResult> {
 }
 
 /**
- * Resolve the admin channel from the channel directory (populated by
+ * Point the gate at its admin channel, from the channel directory (populated by
  * syncChannels in the prior step). Writes only on change.
  *
- * Returns the channel the deployment is *actually* administered from: the name
- * lookup when it finds one, and otherwise the id already stored. The fallback is
- * load-bearing. The stored pointer is an id and a Slack rename keeps a channel's
- * id, so between renaming {@link ADMIN_CHANNEL_NAME} here and renaming the
- * channel in Slack — in either order — the name resolves to nothing while the
- * pointer is still right. Returning `null` there would hand {@link syncUsers} an
- * empty membership and strip every user's admin standing until the names agreed
- * again.
- *
- * Never clears the pointer, for the same reason: a name that resolves to nothing
- * is a deployment mid-rename, not an instruction to leave the agents
- * unadministered.
+ * Never clears the pointer: a name that resolves to nothing is a deployment
+ * mid-rename, not an instruction to leave the agents unadministered. The stored
+ * pointer is an id and a Slack rename keeps a channel's id, so between renaming
+ * {@link ADMIN_CHANNEL_NAME} here and renaming the channel in Slack, in either
+ * order, the name resolves to nothing while the pointer is still right.
  */
-export async function resolveAdminChannel(): Promise<AdminChannelResult> {
-  const stored = await getAdminChannelId();
+export async function resolveAdminChannel(): Promise<void> {
   const byName = await getSlackChannelIdByName(ADMIN_CHANNEL_NAME);
-  if (byName && byName !== stored) {
+  if (byName && byName !== (await getAdminChannelId())) {
     await setAdminChannelId(byName);
   }
-  return { channelId: byName ?? stored };
 }
 
-/**
- * Sync users + owner/admin flags + deactivation sweep.
- *
- * `isOrgAdmin` is the admin channel's membership, convergently: every user in
- * `users.list` is written with whether they are in it, so this one pass both
- * grants and revokes, and it is what repairs a membership event the lifecycle
- * workflow never saw. The bot is excluded from it the way the lifecycle handler
- * skips its own join — the app being in the channel is not the app
- * administering itself.
- *
- * An unresolved admin channel (`null`) would revoke everyone, so
- * {@link resolveAdminChannel} is careful never to return one while a pointer is
- * stored.
- */
-export async function syncUsers(
-  adminChannelId: string | null
-): Promise<UserSyncResult> {
-  const result: UserSyncResult = {
-    usersUpserted: 0,
-    usersDeactivated: 0
-  };
-
-  const adminIds = adminChannelId
-    ? await fetchChannelMemberIds(adminChannelId)
-    : new Set<string>();
-  const botUserId = await getBotUserId();
-  if (botUserId) adminIds.delete(botUserId);
-
-  const activeBefore = await listActiveSlackUserIds();
-  const seen = new Set<string>();
+/** Upsert every Slack user's name into the directory from a single users.list pass. */
+export async function syncUsers(): Promise<UserSyncResult> {
+  let usersUpserted = 0;
   for await (const u of iterateSlackUsers()) {
-    seen.add(u.id);
-    await upsertSlackUser({
-      slackUserId: u.id,
-      displayName: u.displayName,
-      isPrimaryOwner: u.isPrimaryOwner,
-      isOrgAdmin: adminIds.has(u.id),
-      deleted: u.deleted
-    });
-    result.usersUpserted++;
+    await upsertSlackUser({ slackUserId: u.id, displayName: u.displayName });
+    usersUpserted++;
   }
-
-  for (const id of activeBefore) {
-    if (!seen.has(id)) {
-      await markUserDeleted(id, true);
-      result.usersDeactivated++;
-    }
-  }
-
-  return result;
+  return { usersUpserted };
 }
 
 /** Durable, retriable reconcile runner with granular retry boundaries. */
@@ -190,7 +127,6 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
     const result: ReconcileResult = {
       channelsUpserted: 0,
       usersUpserted: 0,
-      usersDeactivated: 0,
       teamIdBootstrapped: false
     };
 
@@ -208,17 +144,10 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
       const channels = await step.do("sync-channels", () => syncChannels());
       result.channelsUpserted = channels.channelsUpserted;
 
-      // One step, not two: syncUsers writes each user's admin standing from
-      // this channel's membership, which is the whole of what a separate
-      // roster-diffing step used to do.
-      const admin = await step.do("resolve-admin-channel", () =>
-        resolveAdminChannel()
-      );
-      const users = await step.do("sync-users", () =>
-        syncUsers(admin.channelId)
-      );
+      await step.do("resolve-admin-channel", () => resolveAdminChannel());
+
+      const users = await step.do("sync-users", () => syncUsers());
       result.usersUpserted = users.usersUpserted;
-      result.usersDeactivated = users.usersDeactivated;
 
       return result;
     } catch (err) {

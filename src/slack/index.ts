@@ -18,7 +18,6 @@ export { ADMIN_CHANNEL_NAME } from "./config.js";
 // Workflow classes, also on the gate, for an entry module that re-exports them
 // by name.
 export { MessageWorkflow } from "./workflows/message.js";
-export { LifecycleWorkflow } from "./workflows/lifecycle.js";
 export { ReconcileWorkflow } from "./workflows/reconcile.js";
 export { ReactionWorkflow } from "./workflows/reaction.js";
 export { CancelWorkflow } from "./workflows/cancel.js";
@@ -27,13 +26,10 @@ export { CancelWorkflow } from "./workflows/cancel.js";
 // re-export by name.
 export { SlackDirectory } from "./db/directory.js";
 
-// The Slack directory: users, channels and the team anchor.
+// The Slack directory: the names of users and channels, and the team anchor.
 export {
-  getSlackUser,
-  listActiveSlackUserIds,
-  markUserDeleted,
+  getSlackUserName,
   upsertSlackUser,
-  type SlackUserRow,
   type UpsertSlackUserInput
 } from "./db/models/users.js";
 export {
@@ -47,10 +43,6 @@ export {
   getSlackTeamId,
   setSlackTeamId
 } from "./db/models/configs.js";
-export {
-  buildUserAuthContext,
-  type UserAuthContext
-} from "./auth/authorize.js";
 
 // Slack text: what a built-in that writes to Slack defangs with.
 export {
@@ -69,7 +61,6 @@ export { formView, requestBlocks } from "./hitl/render.js";
 export type {
   CancelWorkflowParams,
   ClassifiedMessageParams,
-  LifecycleWorkflowParams,
   MessageWorkflowParams,
   ReactionWorkflowParams
 } from "./types.js";
