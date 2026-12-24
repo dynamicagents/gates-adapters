@@ -58,20 +58,27 @@ The adapter is [`src/slack/adapter.ts`](src/slack/adapter.ts) and the factory
 that installs it with core is [`src/slack/entry.ts`](src/slack/entry.ts). The
 rest of `src/slack/` is the Slack side of the gate:
 
-| area          | where                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`turn.ts`](src/slack/turn.ts) |
-| interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`   |
-| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`       |
-| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                         |
-| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                              |
-| the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter   |
-| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                            |
+| area          | where                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`classify.ts`](src/slack/classify.ts), [`turn.ts`](src/slack/turn.ts) |
+| interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`                                           |
+| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                               |
+| directory     | [`db/`](src/slack/db/) (names of users, the team anchor)                                                                                 |
+| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                      |
+| the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                           |
+| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                    |
 
 **The admin channel is an id the deploying gate configures.** `createSlackGate`
 refuses a value that is not a Slack channel id, and that is all this package
 decides about it. Never look it up by name: a channel can be renamed, and another
 can take the name.
+
+**One rule for a message, wherever it was posted.** `classifyEvent`
+([`src/slack/classify.ts`](src/slack/classify.ts)) reads a mention, a channel's
+message, a direct one and their edits from the event Slack sent, by the same rules. A
+bot's message never wakes an agent, not even by mentioning the gate. A posted
+message's id is its channel and `ts`, not the event's: an app subscribed to both
+`app_mention` and `message.channels` is told of one mention twice.
 
 **The Slack directory is the adapter's own Durable Object**, `SlackDirectory`
 ([`src/slack/db/directory.ts`](src/slack/db/directory.ts)), because core keeps no

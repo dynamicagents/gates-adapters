@@ -17,10 +17,12 @@ import { testEnv as env } from "../../test/helpers/env.js";
 import { choiceForm } from "../../test/helpers/hitl.js";
 import {
   appMention,
+  channelMessage,
   stopReaction,
   trigger
 } from "../../test/helpers/slack-events.js";
 import { upsertSlackUser } from "./db/models/users.js";
+import { _resetPublicUrlCacheForTest } from "./slack-webhook-handler.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import { feedText, inboundTurn } from "./turn.js";
 import type { ClassifiedMessageParams } from "./types.js";
@@ -204,6 +206,7 @@ describe("a message's life, as Slack shows it", () => {
   }
 
   beforeEach(async () => {
+    _resetPublicUrlCacheForTest();
     await registerAgent({
       name: AGENT,
       kind: "remote",
@@ -269,6 +272,22 @@ describe("a message's life, as Slack shows it", () => {
         .filter(({ method }) => method === "chat.postMessage")
         .map(({ body }) => body.get("text"))
     ).toEqual(["🛑 Stopped."]);
+  });
+
+  it("is one message to its agent, though Slack tells of a mention twice", async () => {
+    await setAllowedRemoteAgentDomains(["agent.example.com"]);
+    const calls = stubSlackAndAgent();
+    const introspector = await introspectWorkflow(env.MESSAGE_WORKFLOW);
+    try {
+      await trigger(appMention("Ev-mention", "1700.3"));
+      await trigger(channelMessage("Ev-message", "1700.3"));
+      const instances = await introspector.get();
+      expect(instances).toHaveLength(1);
+      await instances[0].waitForStatus("complete");
+    } finally {
+      await introspector.dispose();
+    }
+    expect(calls.map(({ method }) => method)).toEqual(["reactions.add"]);
   });
 
   it("says in its thread that no agent got it, and drops the 🛑", async () => {

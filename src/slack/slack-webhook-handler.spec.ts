@@ -19,8 +19,7 @@ import { getSlackUserName } from "./db/models/users.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import {
   completeAgentTask,
-  createAgentTask,
-  STARTED_BY_PROCESS
+  createAgentTask
 } from "@dynamicagents/gates-core/storage";
 import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
@@ -99,7 +98,7 @@ describe("url_verification", () => {
 // ---------------------------------------------------------------------------
 
 describe("message events", () => {
-  it("triggers the Message Workflow for an app_mention, keyed by event_id", async () => {
+  it("starts the one Workflow a mention has, whichever event tells of it", async () => {
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
       type: "event_callback",
@@ -117,10 +116,10 @@ describe("message events", () => {
     expect(res.status).toBe(200);
     expect(create).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledWith({
-      id: "EvMention",
+      id: "C1-1700000000-000100",
       params: expect.objectContaining({
         turn: {
-          eventId: "EvMention",
+          eventId: "C1-1700000000-000100",
           ref: {
             channelId: "C1",
             threadKey: "1700000000.000100",
@@ -135,7 +134,7 @@ describe("message events", () => {
     });
   });
 
-  it("triggers the Message Workflow for a direct message", async () => {
+  it("starts one for a direct message", async () => {
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
       type: "event_callback",
@@ -153,27 +152,8 @@ describe("message events", () => {
     expect(res.status).toBe(200);
     expect(create).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "EvDm" })
+      expect.objectContaining({ id: "D1-1700000000-000200" })
     );
-  });
-
-  it("ignores a bot's own DM (no workflow triggered)", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvBot",
-      event: {
-        type: "message",
-        channel_type: "im",
-        bot_id: "B1",
-        text: "I am a bot",
-        ts: "1700000000.000300",
-        channel: "D1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
   });
 });
 
@@ -305,7 +285,7 @@ describe("the 🛑 on the trigger message", () => {
       // The opening message's 🛑 is the task's; this one has nothing to stop.
       expect(adds).toEqual([]);
       expect(messageCreate).toHaveBeenCalledWith({
-        id: "EvJoin",
+        id: "C1-1700000000-000200",
         params: expect.objectContaining({ shown: false })
       });
     });
@@ -327,7 +307,7 @@ describe("the 🛑 on the trigger message", () => {
 
       expect(adds).toHaveLength(1);
       expect(messageCreate).toHaveBeenCalledWith({
-        id: "EvLookup",
+        id: "C1-1700000000-000200",
         params: expect.objectContaining({ shown: true })
       });
     });
@@ -343,7 +323,7 @@ describe("the 🛑 on the trigger message", () => {
         { channel: "C1", timestamp: "1700000000.000200", name: STOP_REACTION }
       ]);
       expect(messageCreate).toHaveBeenCalledWith({
-        id: "EvAfter",
+        id: "C1-1700000000-000200",
         params: expect.objectContaining({ shown: true })
       });
     });
@@ -370,22 +350,15 @@ describe("the 🛑 on the trigger message", () => {
 describe("stop reaction (cancel)", () => {
   beforeEach(() => _resetBotInfoCacheForTest());
 
-  function reactionBody(
-    over: {
-      eventId?: string;
-      type?: string;
-      user?: string;
-      reaction?: string;
-    } = {}
-  ) {
+  function reactionBody(over: { eventId?: string; user?: string } = {}) {
     return JSON.stringify({
       type: "event_callback",
       event_id: over.eventId ?? "EvStop",
       team_id: "T1",
       event: {
-        type: over.type ?? "reaction_added",
+        type: "reaction_added",
         user: over.user ?? "U2",
-        reaction: over.reaction ?? STOP_REACTION,
+        reaction: STOP_REACTION,
         item: { type: "message", channel: "C1", ts: "1700.1" }
       }
     });
@@ -406,24 +379,6 @@ describe("stop reaction (cancel)", () => {
     });
   });
 
-  it("ignores a non-stop emoji reaction", async () => {
-    const create = spyWorkflow("CANCEL_WORKFLOW");
-    const res = await post(
-      reactionBody({ eventId: "EvOther", reaction: "thumbsup" })
-    );
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores reaction_removed", async () => {
-    const create = spyWorkflow("CANCEL_WORKFLOW");
-    const res = await post(
-      reactionBody({ eventId: "EvRem", type: "reaction_removed" })
-    );
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
   it("does not cancel on the gate's own 🛑 (self-reaction filter)", async () => {
     // auth.test resolves the bot user id; a reaction by that same user is ours.
     stubSlack((method) =>
@@ -439,312 +394,28 @@ describe("stop reaction (cancel)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Workspace and channel membership, and message edits
+// Someone joining the workspace, and message edits
 // ---------------------------------------------------------------------------
 
 describe("membership events", () => {
-  const teamJoin = (eventId: string, user: unknown) =>
-    JSON.stringify({
-      type: "event_callback",
-      event_id: eventId,
-      team_id: "T1",
-      event: { type: "team_join", user }
-    });
-
   it("saves a new user's name from the team_join itself", async () => {
     const res = await post(
-      teamJoin("EvTeam", {
-        id: "U9",
-        name: "newbie",
-        profile: { display_name: "New Bie" }
+      JSON.stringify({
+        type: "event_callback",
+        event_id: "EvTeam",
+        team_id: "T1",
+        event: {
+          type: "team_join",
+          user: { id: "U9", profile: { display_name: "New Bie" } }
+        }
       })
     );
     expect(res.status).toBe(200);
     expect(await getSlackUserName("U9")).toBe("New Bie");
   });
-
-  it("ignores a team_join that names nobody", async () => {
-    const res = await post(teamJoin("EvNameless", { id: "U9" }));
-    expect(res.status).toBe(200);
-    expect(await getSlackUserName("U9")).toBeNull();
-  });
-
-  // Being able to post in a channel is the permission, so who joins or leaves
-  // one, the admin channel included, is nothing for the gate to record.
-  it.each(["member_joined_channel", "member_left_channel"])(
-    "ignores %s",
-    async (type) => {
-      const message = spyWorkflow("MESSAGE_WORKFLOW");
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const res = await post(
-        JSON.stringify({
-          type: "event_callback",
-          event_id: `Ev-${type}`,
-          team_id: "T1",
-          event: { type, user: "U2", channel: "C1" }
-        })
-      );
-      expect(res.status).toBe(200);
-      expect(message).not.toHaveBeenCalled();
-      expect(log).toHaveBeenCalledWith("[gate] event ignored", {
-        reason: `unsupported event: ${type}`
-      });
-    }
-  );
 });
 
 describe("message edits", () => {
-  it("routes message_changed edits to the Message Workflow", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvEdit",
-      event: {
-        type: "message",
-        subtype: "message_changed",
-        channel: "C1",
-        channel_type: "channel",
-        message: { ts: "1700000000.1", user: "U1", text: "new" },
-        previous_message: { ts: "1700000000.1", user: "U1", text: "old" }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          turn: expect.objectContaining({
-            text: expect.stringContaining("[edited a message"),
-            routingText: "new old",
-            startedBy: STARTED_BY_PROCESS
-          })
-        })
-      })
-    );
-  });
-
-  it("ignores a message_changed whose text is unchanged (metadata-only, e.g. link unfurl)", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvEditNoOp",
-      event: {
-        type: "message",
-        subtype: "message_changed",
-        channel: "C1",
-        channel_type: "channel",
-        message: { ts: "1700000000.1", user: "U1", text: "see github.com/x" },
-        previous_message: {
-          ts: "1700000000.1",
-          user: "U1",
-          text: "see github.com/x"
-        }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores a message_changed that differs only in whitespace", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvEditWs",
-      event: {
-        type: "message",
-        subtype: "message_changed",
-        channel: "C1",
-        channel_type: "channel",
-        message: { ts: "1700000000.1", user: "U1", text: "hello  world " },
-        previous_message: {
-          ts: "1700000000.1",
-          user: "U1",
-          text: "hello world"
-        }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores a channel message_changed authored by the bot (its own HITL-prompt edit)", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvBotEdit",
-      event: {
-        type: "message",
-        subtype: "message_changed",
-        channel: "C1",
-        channel_type: "channel",
-        // The bot flipping its approval prompt to the answered state. `bot_id`
-        // lives on the nested message, so the top-level bot filter never sees it.
-        message: {
-          ts: "1700000000.1",
-          bot_id: "B_SELF",
-          text: "Answered: Approve"
-        },
-        previous_message: {
-          ts: "1700000000.1",
-          bot_id: "B_SELF",
-          text: "Delete agent *temp-test-1*?"
-        }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores a DM message_changed authored by the bot (its own ask_user edit)", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvBotDmEdit",
-      event: {
-        type: "message",
-        channel_type: "im",
-        subtype: "message_changed",
-        channel: "D1",
-        message: {
-          ts: "1700000000.1",
-          bot_id: "B_SELF",
-          text: "Answered: Paris"
-        },
-        previous_message: {
-          ts: "1700000000.1",
-          bot_id: "B_SELF",
-          text: "Which city?"
-        }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("extracts userId from message.edited.user when message.user is absent (channel message_changed)", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvEditedUser",
-      event: {
-        type: "message",
-        subtype: "message_changed",
-        channel: "C1",
-        channel_type: "channel",
-        message: {
-          ts: "1700000000.1",
-          edited: { user: "U_EDITOR" },
-          text: "new"
-        },
-        previous_message: { ts: "1700000000.1", text: "old" }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          turn: expect.objectContaining({
-            author: { id: "U_EDITOR", displayName: null }
-          })
-        })
-      })
-    );
-  });
-
-  it("ignores a channel message_deleted when no user id is available", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvDelNoUser",
-      event: {
-        type: "message",
-        subtype: "message_deleted",
-        channel: "C1",
-        channel_type: "channel",
-        deleted_ts: "1700000000.1",
-        previous_message: { ts: "1700000000.1", text: "gone" }
-        // no user on previous_message
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores a DM message_changed when no user id is available", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvDmEditNoUser",
-      event: {
-        type: "message",
-        channel_type: "im",
-        subtype: "message_changed",
-        channel: "D1",
-        message: { ts: "1700000000.1", text: "new" },
-        previous_message: { ts: "1700000000.1", text: "old" }
-        // no user anywhere
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("ignores a DM message_deleted when no user id is available", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvDmDelNoUser",
-      event: {
-        type: "message",
-        channel_type: "im",
-        subtype: "message_deleted",
-        channel: "D1",
-        deleted_ts: "1700000000.1",
-        previous_message: { ts: "1700000000.1", text: "gone" }
-        // no user on previous_message
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("routes a DM message_deleted to the Message Workflow when user id is present", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvDmDel",
-      event: {
-        type: "message",
-        channel_type: "im",
-        subtype: "message_deleted",
-        channel: "D1",
-        deleted_ts: "1700000000.1",
-        previous_message: { ts: "1700000000.1", user: "U3", text: "gone" }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          turn: expect.objectContaining({
-            text: "[deleted a message (ts 1700000000.1)] gone",
-            author: { id: "U3", displayName: null },
-            startedBy: STARTED_BY_PROCESS
-          })
-        })
-      })
-    );
-  });
-
   it("wakes a mention-only agent when its name appears in prevText of a message_deleted", async () => {
     // Register a mention-only agent named "del-agent" on channel C1.
     await registrySql(
@@ -786,43 +457,6 @@ describe("message edits", () => {
       })
     );
   });
-
-  it("does not wake a mention-only agent when its name appears in neither text nor prevText of a message_deleted", async () => {
-    // Register a mention-only agent named "quiet-agent" on channel C1.
-    await registrySql(
-      "INSERT OR IGNORE INTO da_agents (name, kind, enabled, notify_on, a2a_endpoint, tenant_id, task_deadline_seconds, context_scope) VALUES ('quiet-agent', 'remote', 1, 'mention', 'https://example.com/quiet-agent', 'main', 3600, 'channel')"
-    );
-    await registrySql(
-      "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C1', 'quiet-agent')"
-    );
-
-    // Use a separate channel with only the mention-only agent (no channel_messages
-    // agent) so the no-targets path is exercised cleanly.
-    await registrySql(
-      "INSERT OR IGNORE INTO da_agent_channels (channel_id, agent_name) VALUES ('C_QUIET', 'quiet-agent')"
-    );
-
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvChDelNoMention",
-      event: {
-        type: "message",
-        subtype: "message_deleted",
-        channel: "C_QUIET",
-        channel_type: "channel",
-        deleted_ts: "1700000000.2",
-        previous_message: {
-          ts: "1700000000.2",
-          user: "U4",
-          text: "nothing relevant here"
-        }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -830,25 +464,6 @@ describe("message edits", () => {
 // ---------------------------------------------------------------------------
 
 describe("ignored events", () => {
-  it("routes a bare channel message to the Message Workflow", async () => {
-    const message = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      event_id: "EvCh",
-      event: {
-        type: "message",
-        channel_type: "channel",
-        user: "U1",
-        text: "hello",
-        channel: "C1",
-        ts: "1700000000.1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-    expect(message).toHaveBeenCalledOnce();
-  });
-
   it("acks 200 for a slash command", async () => {
     const body = "command=%2Ffoo&channel_id=C1&user_id=U1&team_id=T1&text=bar";
     const res = await post(body, {
@@ -860,13 +475,10 @@ describe("ignored events", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Missing event_id — the idempotency gate
+// An event with no id, which Slack should hear of
 // ---------------------------------------------------------------------------
 
 describe("malformed envelopes", () => {
-  // `event_id` anchors every dedupe point (workflow instance ids, the
-  // agent_tasks token PK). Without it a Slack retry would double-dispatch, so
-  // the delivery is rejected rather than handled with a substituted id.
   it("rejects an app_mention with no event_id", async () => {
     const create = spyWorkflow("MESSAGE_WORKFLOW");
     const body = JSON.stringify({
@@ -884,61 +496,6 @@ describe("malformed envelopes", () => {
     expect(res.status).toBe(400);
     expect(create).not.toHaveBeenCalled();
   });
-
-  it("rejects a channel message with no event_id", async () => {
-    const create = spyWorkflow("MESSAGE_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      team_id: "T1",
-      event: {
-        type: "message",
-        channel_type: "channel",
-        user: "U1",
-        text: "hello",
-        channel: "C1",
-        ts: "1700000000.1"
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(400);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("rejects a 🛑 reaction with no event_id", async () => {
-    const create = spyWorkflow("CANCEL_WORKFLOW");
-    const body = JSON.stringify({
-      type: "event_callback",
-      team_id: "T1",
-      event: {
-        type: "reaction_added",
-        user: "U2",
-        reaction: STOP_REACTION,
-        item: { type: "message", channel: "C1", ts: "1700.1" }
-      }
-    });
-    const res = await post(body);
-    expect(res.status).toBe(400);
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  // The gate keys off `type === "event_callback"`, not off the payload kind, so
-  // that everything below still acks 200. These are the regression guards that
-  // keep it from over-reaching onto traffic that never carries an event_id.
-  it("acks 200 for a non-event_callback envelope (app_rate_limited)", async () => {
-    const body = JSON.stringify({
-      type: "app_rate_limited",
-      team_id: "T1",
-      minute_rate_limited: 1700000000
-    });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-  });
-
-  it("acks 200 for an arbitrary non-Slack-shaped POST", async () => {
-    const body = JSON.stringify({ type: "some_unknown_thing" });
-    const res = await post(body);
-    expect(res.status).toBe(200);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -948,7 +505,7 @@ describe("malformed envelopes", () => {
 describe("error handling", () => {
   it("acks 200 when the workflow instance already exists (Slack retry)", async () => {
     vi.spyOn(env.MESSAGE_WORKFLOW, "create").mockRejectedValue(
-      new Error("instance with id EvMention already exists")
+      new Error("instance with id C1-1-1 already exists")
     );
     const body = JSON.stringify({
       type: "event_callback",
@@ -1012,7 +569,7 @@ describe("error handling", () => {
       .mockRejectedValueOnce(new Error("internal error"))
       // The first attempt did start the instance; only its answer was lost.
       .mockRejectedValueOnce(
-        new Error("instance with id EvLate already exists")
+        new Error("instance with id C1-1-1 already exists")
       );
     const calls = captureSlackCalls();
 

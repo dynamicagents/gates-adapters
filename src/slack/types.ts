@@ -6,11 +6,11 @@ import type { UpsertSlackUserInput } from "./db/models/users.js";
 
 /** A message, an edit or a delete. `inboundTurn` puts it in core's terms. */
 export interface ClassifiedMessageParams {
+  /** The same for every event that tells of one posted message; an edit's own. */
   eventId: string;
   channelId: string;
   threadTs: string;
   ts: string;
-  /** Always set — the classifier ignores message events without a sender. */
   userId: string;
   teamId?: string;
   text: string;

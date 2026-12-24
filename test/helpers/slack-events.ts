@@ -27,6 +27,19 @@ export function appMention(
   });
 }
 
+/** The message {@link appMention} is, as a subscriber to the channel's gets it. */
+export function channelMessage(eventId: string, ts: string): string {
+  return event(eventId, {
+    type: "message",
+    channel: "C1",
+    channel_type: "channel",
+    user: "U1",
+    text: "<@UBOT> hi",
+    ts,
+    event_ts: ts
+  });
+}
+
 /** U2 adding the 🛑 to a message in C1. */
 export function stopReaction(eventId: string, ts: string): string {
   return event(eventId, {
