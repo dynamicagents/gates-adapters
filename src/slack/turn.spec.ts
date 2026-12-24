@@ -61,6 +61,19 @@ describe("inboundTurn", () => {
     });
   });
 
+  it.each([
+    ["D012", true],
+    ["C012", false],
+    ["G012", false]
+  ])("takes a message in %s as direct: %s", async (channelId, direct) => {
+    expect((await inboundTurn(classified({ channelId }))).direct).toBe(direct);
+  });
+
+  it("is dated by its own ts", async () => {
+    const { at } = await inboundTurn(classified({ ts: "1719331800.123456" }));
+    expect(at).toBe("2024-06-25T16:10:00.123Z");
+  });
+
   it("names the author from the directory", async () => {
     await upsertSlackUser({ slackUserId: "U1", displayName: "Ada" });
     const { author } = await inboundTurn(classified());

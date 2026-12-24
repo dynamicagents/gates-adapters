@@ -2,6 +2,7 @@ import { STARTED_BY_PROCESS } from "@dynamicagents/gates-core/storage";
 import type { InboundTurn } from "@dynamicagents/gates-core/turns";
 import { getSlackUserName } from "./db/models/users.js";
 import type { ClassifiedMessageParams } from "./types.js";
+import { slackTsToIso } from "./util/slack-ts.js";
 import { renderEditDiff } from "./util/text-diff.js";
 
 /**
@@ -37,6 +38,8 @@ export async function inboundTurn(
       replyThreadId: p.threadTs && p.threadTs !== p.ts ? p.threadTs : null,
       messageId: p.ts
     },
+    // A DM's id starts with `D`, a channel's with `C` and a group's with `G`.
+    direct: p.channelId.startsWith("D"),
     text: feedText(p),
     // An agent named in what an edit replaced is told of it too.
     ...(p.editKind
@@ -47,6 +50,7 @@ export async function inboundTurn(
       id: p.userId,
       displayName: await getSlackUserName(p.userId).catch(() => null)
     },
+    at: slackTsToIso(p.ts),
     // An edit and a delete carry the message's author, not whoever made the
     // change, so nobody on them asked for the work, and nobody is mentioned.
     startedBy: p.editKind ? STARTED_BY_PROCESS : p.userId

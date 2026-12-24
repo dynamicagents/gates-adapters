@@ -15,8 +15,7 @@ import {
   resolvedBlocks
 } from "./hitl/render.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
-import { sanitizeDisplayName, sanitizeSlackText } from "./util/slack-text.js";
-import { slackTsToIso } from "./util/slack-ts.js";
+import { sanitizeSlackText } from "./util/slack-text.js";
 import { STOP_REACTION } from "./stop-reaction.js";
 import {
   addReaction,
@@ -101,18 +100,8 @@ export const slackAdapter: GateAdapter<SlackEnv> = defineAdapter<SlackEnv>({
   // package, and core's startup check against that same value could not fail.
   contractVersion: 1,
 
-  // Slack DM channel ids start with `D` (`C` = channel, `G` = group).
-  isDirect(ref) {
-    return ref.channelId.startsWith("D");
-  },
-
-  turnInstant(ref) {
-    return slackTsToIso(ref.messageId);
-  },
-
   // No length cap here: core applies its own after this.
   sanitize: sanitizeSlackText,
-  sanitizeName: sanitizeDisplayName,
 
   async deliver(ref, reply) {
     const { displayName, iconUrl } = reply.author;

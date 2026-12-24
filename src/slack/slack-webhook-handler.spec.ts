@@ -126,8 +126,10 @@ describe("message events", () => {
             replyThreadId: null,
             messageId: "1700000000.000100"
           },
+          direct: false,
           text: "<@UBOT> hi",
           author: { id: "U1", displayName: null },
+          at: "2023-11-14T22:13:20.000Z",
           startedBy: "U1"
         }
       })

@@ -54,22 +54,9 @@ describe("Slack adapter: what it answers about Slack", () => {
     expect(slackAdapter.contractVersion).toBe(1);
   });
 
-  it("treats a D-prefixed channel as direct, and nothing else", () => {
-    expect(slackAdapter.isDirect({ channelId: "D012" })).toBe(true);
-    expect(slackAdapter.isDirect({ channelId: "C012" })).toBe(false);
-    expect(slackAdapter.isDirect({ channelId: "G012" })).toBe(false);
-  });
-
-  it("reads a message ts as the instant it names", () => {
-    expect(slackAdapter.turnInstant({ messageId: "1719331800.123456" })).toBe(
-      "2024-06-25T16:10:00.123Z"
-    );
-  });
-
-  it("defuses broadcast mentions in text and names, without a length cap", () => {
+  it("defuses broadcast mentions, without a length cap", () => {
     const long = "x".repeat(20_000);
     expect(slackAdapter.sanitize(`<!channel> ${long}`)).toBe(`channel ${long}`);
-    expect(slackAdapter.sanitizeName("  @here\n team ")).toBe("here team");
   });
 });
 

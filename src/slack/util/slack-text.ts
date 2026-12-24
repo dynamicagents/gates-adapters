@@ -35,6 +35,10 @@ export function hasSlackBroadcast(text: string): boolean {
  * both spellings. No `<!` is left anywhere, closed or not, which is what makes a
  * nested one safe too. Mentions of a single user or channel (`<@U…>`, `<#C…>`) are
  * intentionally left intact — they notify one person or link one channel.
+ *
+ * An agent's display name goes through it too, when core stores one. Slack does not
+ * parse the `username` a reply is posted under, but the notice of an agent's failure
+ * has the name in its text, where a `<!channel>` name would ping everyone.
  */
 export function sanitizeSlackText(text: string): string {
   return text
@@ -42,26 +46,6 @@ export function sanitizeSlackText(text: string): string {
     .replace(COMMAND_SEQUENCE_ALL, "$1")
     .replace(COMMAND_OPENINGS, "")
     .replace(PLAIN_BROADCAST_ALL, "$1");
-}
-
-/**
- * Make a display name safe to render in Slack. A display name is untrusted from
- * every direction: the admin agent's model names itself with
- * `self_set_display_name`, names custom agents with `agents_create`/`agents_update`,
- * and an un-overridden custom agent inherits the name published on the remote's own
- * A2A card. It is not only `chat.postMessage`'s `username` (which Slack does not
- * parse) — it is also interpolated into message *text* on the agent-failure notice,
- * where a `<!channel>`/`@channel` name would fire a channel-wide ping. So it goes
- * through the same sanitizer as reply text, with whitespace collapsed to keep it
- * one line.
- *
- * Applied by **every writer** of a display name (`registerAgent`, `updateAgent`,
- * `setAdminDisplayName`), so an unsafe name cannot exist in the database and read
- * paths need no guard of their own. Returns "" when nothing renderable survives;
- * writers store null and rendering falls back to the agent's machine name.
- */
-export function sanitizeDisplayName(name: string): string {
-  return sanitizeSlackText(name).replace(/\s+/g, " ").trim();
 }
 
 /**

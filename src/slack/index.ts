@@ -36,7 +36,6 @@ export {
 export {
   hasSlackBroadcast,
   pickDisplayName,
-  sanitizeDisplayName,
   sanitizeSlackText
 } from "./util/slack-text.js";
 export { slackTsToIso } from "./util/slack-ts.js";

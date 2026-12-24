@@ -21,16 +21,8 @@ export function fakeBuiltins(
   };
   return {
     agents: [
-      {
-        name: "admin",
-        displayName: "Agents Admin",
-        notifyOn: "channel_messages"
-      },
-      {
-        name: "onboarding",
-        displayName: "Onboarding Agent",
-        notifyOn: "mention"
-      }
+      { name: "admin", displayName: "Agents Admin" },
+      { name: "onboarding", displayName: "Onboarding Agent" }
     ],
     identityFor: given.identityFor ?? missing("identityFor"),
     endpoint: given.endpoint ?? missing("endpoint"),
