@@ -1,15 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
+import { createGate, GateSetupError } from "@dynamicagents/gates-core/worker";
 import {
   __resetGateForTests,
+  adapter,
+  gateOptions,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
-import { JWKS_PATH } from "@dynamicagents/g2a-protocol";
-import {
-  GateSetupError,
-  adapter,
-  createGate,
-  gateOptions
-} from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
 import {
   SLACK_GATE_OPTIONS,

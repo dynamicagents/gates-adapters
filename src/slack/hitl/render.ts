@@ -1,15 +1,15 @@
-import type {
-  HitlAnswer,
-  HitlOption,
-  HitlQuestion
-} from "@dynamicagents/g2a-protocol";
-import { slackifyMarkdown } from "slackify-markdown";
 import {
-  answeredQuestions,
   HITL_APPROVE_OPTION_ID,
   HITL_REJECT_OPTION_ID,
+  type HitlAnswer,
+  type HitlOption,
+  type HitlQuestion
+} from "@dynamicagents/g2a-protocol";
+import {
+  answeredQuestions,
   type HitlRequest
 } from "@dynamicagents/gates-core/hitl";
+import { slackifyMarkdown } from "slackify-markdown";
 import { sanitizeSlackText } from "../util/slack-text.js";
 
 /**

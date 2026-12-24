@@ -1,20 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
+import { getAgent, registerAgent } from "@dynamicagents/gates-core/agents";
+import { getHitlForm } from "@dynamicagents/gates-core/hitl";
 import {
+  adapter,
   choiceForm,
+  createAgentTask,
+  deliverHitlRequest,
+  getAgentTaskByToken,
   makeSnapshot,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
-import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
-import { adapter } from "@dynamicagents/gates-core/worker";
-import { deliverHitlRequest } from "@dynamicagents/gates-core/notifications";
-import {
-  createAgentTask,
-  getAgent,
-  getAgentTaskByToken,
-  getHitlForm,
-  registerAgent
-} from "@dynamicagents/gates-core/storage";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
 import { STOP_REACTION } from "./stop-reaction.js";

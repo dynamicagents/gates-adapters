@@ -1,10 +1,31 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  HITL_REQUEST_TYPE,
+  HITL_RESPONSE_TYPE,
+  type HitlRequestData,
+  MAX_MESSAGE_TEXT_BYTES
+} from "@dynamicagents/g2a-protocol";
+import { registerAgent } from "@dynamicagents/gates-core/agents";
+import { getHitlForm } from "@dynamicagents/gates-core/hitl";
+import { saveChannelNames } from "@dynamicagents/gates-core/storage";
+import { turnAuthorId } from "@dynamicagents/gates-core/turns";
+import {
   accepts,
   agentEndpoint,
   approvalForm,
+  cancelHitlFormsByToken,
   choiceForm,
+  completeAgentTask,
+  createAgentTask,
+  createHitlForm,
+  dataOf,
+  getAgentTaskByToken,
+  partsText,
+  renderTurn,
   repliesInline,
+  setAllowedRemoteAgentDomains,
+  setHitlFormPromptMessageId,
+  suspendForInput,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
 import {
@@ -12,23 +33,6 @@ import {
   waitOnExecutionContext
 } from "cloudflare:test";
 import type { Message } from "@a2a-js/sdk";
-import {
-  registerAgent,
-  saveChannelNames
-} from "@dynamicagents/gates-core/storage";
-import { setAllowedRemoteAgentDomains } from "@dynamicagents/gates-core/storage";
-import {
-  createAgentTask,
-  suspendForInput,
-  getAgentTaskByToken,
-  completeAgentTask
-} from "@dynamicagents/gates-core/storage";
-import {
-  createHitlForm,
-  setHitlFormPromptMessageId,
-  getHitlForm,
-  cancelHitlFormsByToken
-} from "@dynamicagents/gates-core/storage";
 import { TEAM_ID } from "../../test/helpers/gate.js";
 import {
   BACK_ACTION,
@@ -38,14 +42,6 @@ import {
   otherBlockId,
   requestBlocks
 } from "./hitl/render.js";
-import {
-  HITL_REQUEST_TYPE,
-  MAX_MESSAGE_TEXT_BYTES,
-  type HitlRequestData
-} from "@dynamicagents/g2a-protocol";
-import { HITL_RESPONSE_TYPE } from "@dynamicagents/gates-core/hitl";
-import { dataOf, partsText } from "@dynamicagents/gates-core/a2a";
-import { renderTurn, turnAuthorId } from "@dynamicagents/gates-core/dispatch";
 import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import {

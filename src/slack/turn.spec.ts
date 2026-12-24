@@ -2,19 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introspectWorkflow } from "cloudflare:test";
 import {
   attachAgentChannel,
-  createHitlForm,
-  getHitlForm,
-  getOpenAgentTaskInThread,
-  registerAgent,
-  setHitlFormPromptMessageId,
-  STARTED_BY_PROCESS
-} from "@dynamicagents/gates-core/storage";
+  registerAgent
+} from "@dynamicagents/gates-core/agents";
+import { getHitlForm } from "@dynamicagents/gates-core/hitl";
+import { STARTED_BY_PROCESS } from "@dynamicagents/gates-core/turns";
 import {
   agentEndpoint,
   choiceForm,
+  createHitlForm,
+  getOpenAgentTaskInThread,
+  setAllowedRemoteAgentDomains,
+  setHitlFormPromptMessageId,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
-import { setAllowedRemoteAgentDomains } from "@dynamicagents/gates-core/storage";
 import { testEnv as env } from "../../test/helpers/env.js";
 import {
   appMention,

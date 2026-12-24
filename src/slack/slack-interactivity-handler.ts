@@ -11,17 +11,15 @@ import { slackEnv } from "./env.js";
 import { isOtherTeam } from "./classify.js";
 import type { HitlAnswer } from "@dynamicagents/g2a-protocol";
 import {
-  getHitlForm,
-  hitlDraftOf,
-  saveHitlDraft,
-  type HitlFormRow
-} from "@dynamicagents/gates-core/storage";
-import {
   answerHumanPrompt,
   answersFit,
   answersText,
+  getHitlForm,
+  hitlDraftOf,
+  type HitlFormRow,
   type HitlRequest,
-  type HitlSubmission
+  type HitlSubmission,
+  saveHitlDraft
 } from "@dynamicagents/gates-core/hitl";
 import { formPages, formView, FORM_CALLBACK_ID } from "./hitl/render.js";
 import {

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  completeAgentTask,
+  createAgentTask,
   registrySql,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
@@ -9,10 +11,6 @@ import { slackHeaders } from "../../test/helpers/slack.js";
 import { trigger as post } from "../../test/helpers/slack-events.js";
 import { getSlackUserName } from "./users.js";
 import { STOP_REACTION } from "./stop-reaction.js";
-import {
-  completeAgentTask,
-  createAgentTask
-} from "@dynamicagents/gates-core/storage";
 import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
