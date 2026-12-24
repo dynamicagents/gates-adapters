@@ -988,7 +988,7 @@ describe("error handling", () => {
       }
     });
 
-  it("retries a create that fails, then says so in the thread and takes the 🛑 off", async () => {
+  it("retries a create that fails, then says so in the thread, with no 🛑 on it", async () => {
     // Slack is acked before the create runs, so it never redelivers: a message
     // whose workflow never starts is lost unless the thread is told.
     const create = vi
@@ -1003,9 +1003,7 @@ describe("error handling", () => {
     const posts = calls.filter((c) => c.method === "chat.postMessage");
     expect(posts).toHaveLength(1);
     expect(posts[0].text).toContain("didn't reach its agents");
-    expect(calls.map((c) => c.method)).toEqual(
-      expect.arrayContaining(["reactions.add", "reactions.remove"])
-    );
+    expect(calls.map((c) => c.method)).not.toContain("reactions.add");
   }, 15_000);
 
   it("counts a create that takes on a retry as this delivery's own", async () => {
@@ -1022,7 +1020,7 @@ describe("error handling", () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(calls.filter((c) => c.method === "chat.postMessage")).toEqual([]);
-    expect(calls.map((c) => c.method)).not.toContain("reactions.remove");
+    expect(calls.map((c) => c.method)).toContain("reactions.add");
   });
 });
 
