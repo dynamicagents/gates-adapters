@@ -83,19 +83,28 @@ async function answerHitl(
   }
   // `unsendable` was found on the request path, where it can still be put right.
   if (outcome.kind === "reopened" || outcome.kind === "unsendable") {
-    await offerAnswerAgain(outcome.form, input);
+    await returnAnswer(
+      outcome.form,
+      input,
+      "so the question is open again — please answer again."
+    );
+  }
+  // The task ended while the answer was on its way, so nobody can answer again.
+  if (outcome.kind === "answered" && outcome.resume === "undelivered") {
+    await returnAnswer(outcome.form, input, "and its task has already ended.");
   }
 }
 
 /**
- * Tell whoever answered that the prompt is open again, privately, with their
- * typed text so it is not lost.
+ * Give an answer that never reached its agent back to whoever wrote it, privately,
+ * with their typed text so it is not lost. `outcome` says what that leaves them.
  */
-async function offerAnswerAgain(
+async function returnAnswer(
   row: HitlFormRow,
-  input: HitlSubmission
+  input: HitlSubmission,
+  outcome: string
 ): Promise<void> {
-  const failed = `didn't reach *${row.agentName}*, so the question is open again — please answer again.`;
+  const failed = `didn't reach *${row.agentName}*, ${outcome}`;
   const typed = Object.values(input.answers).some((a) => a.text);
   const answer = answersText(row.requestJson, input.answers);
   try {
@@ -108,7 +117,7 @@ async function offerAnswerAgain(
         : `⚠️ Your answer (*${clip(answer, MAX_NOTE_LABEL_CHARS)}*) ${failed}`
     });
   } catch (err) {
-    console.error("[hitl] failed to tell the answerer to answer again", {
+    console.error("[hitl] failed to give an answer back", {
       requestId: row.requestId,
       err: err instanceof Error ? err.message : String(err)
     });

@@ -498,7 +498,7 @@ describe("an answer that doesn't reach the agent", () => {
     );
   });
 
-  it("stays answered when the task ends while the answer is on its way", async () => {
+  it("stays answered when the task ends while the answer is on its way, and is given back", async () => {
     await seedParkedRequest("req-ended");
     const captured = emptyCapture();
     stub(captured, { failResume: 3 });
@@ -508,12 +508,18 @@ describe("an answer that doesn't reach the agent", () => {
       await completeAgentTask("tok-1");
     });
 
-    await send(pickSubmission("req-ended", "approve"));
+    await send(freeformSubmission("req-ended", "ship it on friday"));
 
     // Re-opening would put live controls back on a finished task.
     expect((await getHitlForm("req-ended"))?.status).toBe("answered");
     expect(isAnswered(captured.slackUpdates.at(-1))).toBe(true);
-    expect(captured.slackEphemerals).toEqual([]);
+    // Its author is told all the same: the agent never had it.
+    expect(captured.slackEphemerals).toHaveLength(1);
+    const note = captured.slackEphemerals[0];
+    expect(note.get("user")).toBe("U1");
+    expect(note.get("text")).toContain("its task has already ended");
+    expect(note.get("text")).toContain("ship it on friday");
+    expect(note.get("text")).not.toContain("answer again");
   });
 
   it("is not retried when the agent refuses it", async () => {
