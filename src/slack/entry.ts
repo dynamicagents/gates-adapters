@@ -82,16 +82,19 @@ async function slackRoutes(
   return null;
 }
 
+/** `C…` for a channel, `G…` for some older private ones: never a name's shape. */
+const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]{8,}$/;
+
 /**
  * Refuse an admin channel that is not a Slack channel id. A channel's name in its
  * place would match no channel, and so leave the admin agent unreachable with
  * nothing to say why.
  */
 function assertAdminChannelId({ adminChannelId }: GateOptions): void {
-  if (/^[CG]/.test(adminChannelId)) return;
+  if (SLACK_CHANNEL_ID.test(adminChannelId)) return;
   throw new GateSetupError(
-    "gate option adminChannelId must be a Slack channel id, which starts with " +
-      `C or G, got ${JSON.stringify(adminChannelId)}. Slack shows a channel's id ` +
+    "gate option adminChannelId must be a Slack channel id, such as " +
+      `C0123456789, got ${JSON.stringify(adminChannelId)}. Slack shows a channel's id ` +
       "in its details, at the end of the About tab"
   );
 }

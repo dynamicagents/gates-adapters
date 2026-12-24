@@ -16,6 +16,11 @@ export function normalizeWhitespace(s: string): string {
 // peek — but it has never seen the edited result, so the new side must go whole.
 const MAX_DIFF_CHARS = 800;
 
+// Ceiling on the diff's table, which has a cell for every pair of old and new
+// tokens: two long messages that share little would need more memory than a Worker
+// has. Past it they are treated as the rewrite they are, before any table is made.
+const MAX_DIFF_CELLS = 1_000_000;
+
 type Op =
   | { kind: "equal"; text: string }
   | { kind: "del"; text: string }
@@ -29,8 +34,31 @@ function tokenize(s: string): string[] {
   return s.split(/(\s+)/).filter((t) => t.length > 0);
 }
 
-/** LCS-based token diff (O(n·m) DP — Slack messages are short). */
-function diffTokens(a: string[], b: string[]): Op[] {
+/**
+ * The ops that turn `a` into `b`, or `null` when too much changed to work them
+ * out (see {@link MAX_DIFF_CELLS}). What the two start and end with alike needs no
+ * working out, so a small edit of a long message stays a small diff.
+ */
+function diffTokens(a: string[], b: string[]): Op[] | null {
+  const shorter = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < shorter && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && a.at(-1 - tail) === b.at(-1 - tail)) tail++;
+
+  const from = a.slice(head, a.length - tail);
+  const to = b.slice(head, b.length - tail);
+  if (from.length * to.length > MAX_DIFF_CELLS) return null;
+  const equal = (text: string): Op => ({ kind: "equal", text });
+  return [
+    ...a.slice(0, head).map(equal),
+    ...diffChanged(from, to),
+    ...a.slice(a.length - tail).map(equal)
+  ];
+}
+
+/** LCS-based token diff (O(n·m) DP). */
+function diffChanged(a: string[], b: string[]): Op[] {
   const n = a.length;
   const m = b.length;
   // dp[i][j] = length of the LCS of a[i:] and b[j:].
@@ -132,9 +160,9 @@ export function renderEditDiff(
   nextText: string,
   contextChars = 25
 ): string {
-  const segments = toSegments(
-    diffTokens(tokenize(prevText), tokenize(nextText))
-  );
+  const ops = diffTokens(tokenize(prevText), tokenize(nextText));
+  if (!ops) return renderRewrite(prevText, nextText, contextChars);
+  const segments = toSegments(ops);
 
   // Indices of the change segments, grouped so that changes close together
   // (separated by a short equal run) share one hunk.
@@ -192,11 +220,21 @@ export function renderEditDiff(
   });
 
   const rendered = hunks.join("\n");
-  if (rendered.length <= MAX_DIFF_CHARS) return rendered;
+  return rendered.length <= MAX_DIFF_CHARS
+    ? rendered
+    : renderRewrite(prevText, nextText, contextChars);
+}
 
-  // Wholesale rewrite — the per-word diff isn't buying anything. Peek the old
-  // side (the agent already has it in session) but send the new side in full,
-  // since that's the only place the agent learns the edited content.
+/**
+ * Wholesale rewrite — the per-word diff isn't buying anything. Peek the old
+ * side (the agent already has it in session) but send the new side in full,
+ * since that's the only place the agent learns the edited content.
+ */
+function renderRewrite(
+  prevText: string,
+  nextText: string,
+  contextChars: number
+): string {
   const prevPeek =
     prevText.length > 2 * contextChars + 1
       ? `${prevText.slice(0, contextChars)}…${prevText.slice(-contextChars)}`

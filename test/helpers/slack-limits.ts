@@ -12,6 +12,8 @@ import { isRecord } from "../../src/slack/util/json.js";
 const LIMITS = {
   messageBlocks: 50,
   viewBlocks: 100,
+  /** "The provided view is greater than 250kb" (`view_too_large`). */
+  viewBytes: 250_000,
   /** Observed: Slack refuses a message whose blocks hold about this much text. */
   messageText: 13_000,
   sectionText: 3_000,
@@ -25,6 +27,7 @@ const LIMITS = {
   optionText: 75,
   optionValue: 150,
   selectOptions: 100,
+  selectGroups: 100,
   radioOptions: 10,
   checkboxOptions: 10,
   inputLabel: 2_000,
@@ -108,6 +111,18 @@ function checkElement(out: string[], where: string, element: unknown): void {
     case "static_select":
     case "multi_static_select":
       checkOptions(out, where, element.options, LIMITS.selectOptions);
+      if (Array.isArray(element.option_groups)) {
+        if (element.options) out.push(`${where}: both options and groups`);
+        if (element.option_groups.length > LIMITS.selectGroups) {
+          out.push(`${where}.option_groups: > ${LIMITS.selectGroups}`);
+        }
+        element.option_groups.forEach((group, i) => {
+          if (!isRecord(group)) return;
+          const at = `${where}.option_groups[${i}]`;
+          checkText(out, `${at}.label`, group.label, LIMITS.optionText);
+          checkOptions(out, at, group.options, LIMITS.selectOptions);
+        });
+      }
       return;
     case "radio_buttons":
       checkOptions(out, where, element.options, LIMITS.radioOptions);
@@ -220,6 +235,10 @@ export function viewViolations(view: unknown): string[] {
     out.push(`blocks: ${blocks.length} > ${LIMITS.viewBlocks}`);
   }
   blocks.forEach((b, i) => checkBlock(out, `blocks[${i}]`, b));
+  const bytes = new TextEncoder().encode(JSON.stringify(view)).byteLength;
+  if (bytes > LIMITS.viewBytes) {
+    out.push(`view: ${bytes} bytes > ${LIMITS.viewBytes}`);
+  }
   return out;
 }
 

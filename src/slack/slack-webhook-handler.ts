@@ -676,8 +676,9 @@ export function _resetPublicUrlCacheForTest(): void {
 async function discoverPublicUrl(request: Request): Promise<void> {
   if (cachedPublicUrl !== null) return;
   const origin = new URL(request.url).origin;
-  cachedPublicUrl = origin;
   await recordVerifiedOrigin(origin);
+  // Only once it is stored: after a write that failed, the next request writes it.
+  cachedPublicUrl = origin;
 }
 
 /**

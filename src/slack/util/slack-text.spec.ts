@@ -17,6 +17,18 @@ describe("sanitizeSlackText", () => {
     expect(out).toBe("channel here everyone subteam^S1|@grp");
   });
 
+  it.each([
+    ["<!<!channel>>", "channel>"],
+    ["<!<!<!here>>>", "here>>"],
+    ["<<!!everyone>", "everyone"],
+    ["<!x<!channel>", "xchannel"],
+    ["<!subteam^S1|<!here>>", "subteam^S1|here>"]
+  ])("leaves no broadcast behind in %s", (nested, expected) => {
+    const out = sanitizeSlackText(nested);
+    expect(out).toBe(expected);
+    expect(hasSlackBroadcast(out)).toBe(false);
+  });
+
   it("neutralizes plain @channel / @here / @everyone", () => {
     expect(sanitizeSlackText("hey @channel and @Here and @everyone")).toBe(
       "hey channel and Here and everyone"

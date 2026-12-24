@@ -83,6 +83,30 @@ describe("renderEditDiff", () => {
     expect(d.length).toBeLessThan(prev.length + next.length);
   });
 
+  it("takes two long messages with nothing alike as a rewrite, without diffing them", () => {
+    // 4,000 one-letter words each: a table of 64 million cells.
+    const prev = "a ".repeat(4_000).trim();
+    const next = "b\t".repeat(4_000).trim();
+
+    const t0 = performance.now();
+    const out = renderEditDiff(prev, next);
+
+    expect(performance.now() - t0).toBeLessThan(100);
+    expect(out).toContain(`[+${next}+]`);
+    expect(out).not.toContain(prev);
+  });
+
+  it("still shows a small edit of a long message as one", () => {
+    const words = Array.from({ length: 4_000 }, (_, i) => `w${i}`);
+    const prev = words.join(" ");
+    const next = prev.replace("w2000 ", "changed ");
+
+    const out = renderEditDiff(prev, next);
+
+    expect(out).toContain("[-w2000-][+changed+]");
+    expect(out.length).toBeLessThan(120);
+  });
+
   it("truncates long context to the window with an ellipsis and never resends the full body", () => {
     const block = "z".repeat(400);
     const out = renderEditDiff(

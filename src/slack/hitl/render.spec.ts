@@ -1061,6 +1061,22 @@ describe("a form too long for one modal", () => {
     expect(backs).toEqual(pages.map((_, p) => p > 0));
   });
 
+  it("is paged by size as well: Slack caps a modal's bytes, not only its blocks", () => {
+    const long = form(
+      Array.from({ length: 12 }, (_, i) => ({
+        kind: "text",
+        id: `q${i}`,
+        prompt: `Question ${i}? ${"長い説明。".repeat(3_000)}`
+      }))
+    );
+    const pages = formPages(long);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flat()).toEqual(long.questions.map((_, i) => i));
+    pages.forEach((_, p) => {
+      expect(viewViolations(formView(long, p))).toEqual([]);
+    });
+  });
+
   it("keeps a form that fits on one page whole", () => {
     expect(formPages(manyQuestions(20))).toEqual([
       Array.from({ length: 20 }, (_, i) => i)
@@ -1312,6 +1328,112 @@ describe("what a cut may not lose", () => {
     const view = formView(request);
     expect(viewViolations(view)).toEqual([]);
     expect(blocksText(view.blocks as unknown[])).toContain("The end.");
+  });
+
+  it.each([false, true])(
+    "offers every option past a hundred, in groups (multiple: %s)",
+    (multiple) => {
+      const options = Array.from({ length: 250 }, (_, i) => ({
+        id: `o${i}`,
+        label: `Option ${i}`
+      }));
+      const request = form([
+        { kind: "choice", id: "q1", prompt: "Which?", options, multiple }
+      ]);
+
+      const view = formView(request, 0, { q1: { optionIds: ["o249"] } });
+
+      expect(viewViolations(view)).toEqual([]);
+      const [input] = inputsOf(view);
+      const groups = input!.element.option_groups as {
+        label: { text: string };
+        options: { text: { text: string }; value: string }[];
+      }[];
+      expect(groups.map((g) => g.label.text)).toEqual([
+        "1–100",
+        "101–200",
+        "201–250"
+      ]);
+      expect(
+        groups.flatMap((g) => g.options).map((o) => [o.value, o.text.text])
+      ).toEqual(options.map((o, i) => [String(i), o.label]));
+      // The answer given is one of them, and what is picked is read back as it.
+      const last = groups[2]!.options[49];
+      expect(
+        multiple
+          ? input!.element.initial_options
+          : [input!.element.initial_option]
+      ).toEqual([last]);
+      expect(
+        formAnswers(request, state([input!.block_id, { picks: ["249"] }]))
+      ).toEqual({ q1: { optionIds: ["o249"] } });
+      expect(input).not.toHaveProperty("hint");
+    }
+  );
+
+  it("says so when even the groups can't hold every option", () => {
+    const view = formView(
+      form([
+        {
+          kind: "choice",
+          id: "q1",
+          prompt: "Which?",
+          options: Array.from({ length: 2_000 }, (_, i) => ({
+            id: `o${i}`,
+            label: `選択肢 ${i} ${"長".repeat(80)}`
+          }))
+        }
+      ])
+    );
+
+    expect(viewViolations(view)).toEqual([]);
+    expect(inputsOf(view)[0]).toMatchObject({
+      hint: {
+        text: "Slack has room for the first 400 of 2000 options. To pick another, type it under Other."
+      }
+    });
+  });
+
+  /**
+   * One question and the agent's words can each be longer than a whole modal, and
+   * Slack opens none that breaks its limits: the Answer button would do nothing.
+   */
+  it("cuts what is longer than a modal where the reader can see it", () => {
+    const endless = "とても長い説明です。 ".repeat(4_000);
+    const request = form(
+      [
+        {
+          kind: "choice",
+          id: "q1",
+          prompt: "Which?",
+          options: Array.from({ length: 100 }, (_, i) => ({
+            id: `o${i}`,
+            label: `Option ${i}`,
+            description: "d ".repeat(1_000)
+          }))
+        },
+        {
+          kind: "approval",
+          id: "q2",
+          prompt: endless,
+          artifact: { id: "plan-1", url: "https://agents.example/a/tok" }
+        }
+      ],
+      endless
+    );
+    const pages = formPages(request);
+    expect(pages.flat()).toEqual([0, 1]);
+    const views = pages.map((_, p) => formView(request, p));
+    for (const view of views) expect(viewViolations(view)).toEqual([]);
+
+    const text = views
+      .map((view) => blocksText(view.blocks as unknown[]))
+      .join("\n");
+    // Once in the agent's words, once in each question.
+    expect(text.split("ask the agent for the rest").length - 1).toBe(3);
+    // Every option can be picked, and what is approved can still be opened.
+    expect(optionTexts(views[0]!)[0]).toHaveLength(100);
+    expect(text).toContain("<https://agents.example/a/tok|Review Document>");
   });
 
   it("shows the modal every question, past what a message holds", () => {

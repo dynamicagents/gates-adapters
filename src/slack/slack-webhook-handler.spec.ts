@@ -1335,6 +1335,22 @@ describe("public url discovery", () => {
     );
   });
 
+  it("tries again at the next request when it could not be stored", async () => {
+    _resetPublicUrlCacheForTest();
+    const body = JSON.stringify({ type: "url_verification", challenge: "x" });
+    vi.spyOn(env.GATE_REGISTRY, "getByName").mockImplementationOnce(() => {
+      throw new Error("registry unavailable");
+    });
+    await expect(post(body)).rejects.toThrow("registry unavailable");
+    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBeNull();
+
+    await post(body);
+
+    expect(await getConfig(SystemConfigKeys.PUBLIC_URL)).toBe(
+      "https://example.com"
+    );
+  });
+
   it("does NOT persist the origin when the signature is invalid", async () => {
     _resetPublicUrlCacheForTest();
     const body = JSON.stringify({ type: "url_verification", challenge: "x" });

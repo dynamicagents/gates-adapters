@@ -40,6 +40,12 @@ export function fakeBuiltins(
   };
 }
 
+/** Core's options, whose admin channel is no Slack id, with one that is. */
+export const SLACK_GATE_OPTIONS = {
+  ...TEST_GATE_OPTIONS,
+  adminChannelId: "C0ADMIN0000"
+};
+
 /**
  * Install a fresh Slack gate, replacing whatever the last one was. `builtins:
  * null` installs one with none. `test/setup.ts` installs the default before
@@ -52,7 +58,7 @@ export function installSlackGate(
   const builtins =
     config.builtins === undefined ? fakeBuiltins() : config.builtins;
   return createSlackGate<SlackEnv>({
-    options: TEST_GATE_OPTIONS,
+    options: SLACK_GATE_OPTIONS,
     ...(builtins ? { builtins } : {})
   });
 }

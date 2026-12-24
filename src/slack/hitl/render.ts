@@ -60,12 +60,26 @@ const MESSAGE_TEXT = 12_000;
 /** Slack's cap on a button's, or a radio or select option's, text. */
 const CONTROL_TEXT = 75;
 
-/** Slack's caps on a radio group's or checkbox group's options, and a select's. */
+/**
+ * Slack's caps on a radio group's or checkbox group's options, and on a select's:
+ * in its list, or in each group its list is divided into.
+ */
 const GROUP_OPTIONS = 10;
 const SELECT_OPTIONS = 100;
 
 /** Slack's cap on a modal's blocks. */
 const VIEW_BLOCKS = 100;
+
+/** Slack's cap on a modal, 250 KB as JSON, less room for all but its blocks. */
+const VIEW_BYTES = 240_000;
+
+/**
+ * What one question may take of a modal, and the agent's words above the first:
+ * their text, and the options a select offers. A page always holds one question,
+ * so these keep the two under both of Slack's caps, whatever the script.
+ */
+const FORM_TEXT = 20_000;
+const FORM_OPTIONS = 400;
 
 /** The notification fallback sent as `text` beside the blocks. */
 const FALLBACK_TEXT = 3_000;
@@ -272,23 +286,26 @@ export function splitMrkdwn(text: string, max = SECTION_TEXT): string[] {
 }
 
 /**
- * mrkdwn as sections, holding at most `budget` characters in all. Past it the
- * text is cut and `cutNote` says so, in the text itself.
+ * mrkdwn holding at most `budget` characters. Past it the text is cut and
+ * `cutNote` says so, in the text itself.
  */
+function fitMrkdwn(mrkdwn: string, budget: number, cutNote: string): string {
+  if (mrkdwn.length <= budget) return mrkdwn;
+  const note = `\n\n_${cutNote}_`;
+  return `${clipMrkdwn(mrkdwn, Math.max(0, budget - note.length))}${note}`;
+}
+
+/** {@link fitMrkdwn}, as sections. */
 function sections(
   mrkdwn: string,
   budget: number,
   cutNote: string
 ): SectionBlock[] {
-  const note = `\n\n_${cutNote}_`;
-  const text =
-    mrkdwn.length > budget
-      ? `${clipMrkdwn(mrkdwn, Math.max(0, budget - note.length))}${note}`
-      : mrkdwn;
-  return text ? splitMrkdwn(text).map(section) : [];
+  return splitMrkdwn(fitMrkdwn(mrkdwn, budget, cutNote)).map(section);
 }
 
 const CUT_PROMPT = "Cut here to fit Slack; the rest opens with the questions.";
+const CUT_FORM = "Cut here to fit Slack; ask the agent for the rest.";
 
 /** The longest a question's words run where the message names it in a line. */
 const GLANCE = 150;
@@ -351,21 +368,26 @@ function listsOptions(question: HitlQuestion): boolean {
 
 /**
  * A question as it reads: its header over its words. Not numbered — the
- * numbers are its options'.
+ * numbers are its options'. Its text is held to `budget`, and what an approval is
+ * about is linked under it all the same.
  */
-function questionMrkdwn(question: HitlQuestion, withOptions: boolean): string {
+function questionMrkdwn(
+  question: HitlQuestion,
+  withOptions: boolean,
+  budget = Infinity
+): string {
   const prompt = toMrkdwn(question.prompt);
   const head = question.header
     ? `*${toMrkdwn(question.header)}*\n${prompt}`
     : prompt;
-  const lines = [head];
-  if (question.kind === "choice" && withOptions) {
-    lines.push(optionList(question.options));
-  }
-  if (question.kind === "approval") {
-    lines.push(artifactLink(question.artifact.url));
-  }
-  return lines.join("\n\n");
+  const text =
+    question.kind === "choice" && withOptions
+      ? `${head}\n\n${optionList(question.options)}`
+      : head;
+  const shown = fitMrkdwn(text, budget, CUT_FORM);
+  return question.kind === "approval"
+    ? `${shown}\n\n${artifactLink(question.artifact.url)}`
+    : shown;
 }
 
 /**
@@ -590,6 +612,22 @@ function choiceOption(
   };
 }
 
+/** A select's options, in groups when they are more than one list may hold. */
+function selectOptions(
+  options: unknown[]
+): { options: unknown[] } | { option_groups: unknown[] } {
+  if (options.length <= SELECT_OPTIONS) return { options };
+  const groups: unknown[] = [];
+  for (let at = 0; at < options.length; at += SELECT_OPTIONS) {
+    const group = options.slice(at, at + SELECT_OPTIONS);
+    groups.push({
+      label: plain(`${at + 1}–${at + group.length}`),
+      options: group
+    });
+  }
+  return { option_groups: groups };
+}
+
 /** Words already entered, put back in an input. */
 function initialText(text: string | undefined): { initial_value?: string } {
   return text ? { initial_value: text } : {};
@@ -628,21 +666,22 @@ function inputElement(question: HitlQuestion, answer?: HitlAnswer): unknown {
       const few = question.options.length <= GROUP_OPTIONS;
       const numbered = listsOptions(question);
       const options = question.options
-        .slice(0, SELECT_OPTIONS)
+        .slice(0, FORM_OPTIONS)
         .map((o, j) => choiceOption(o, j, numbered));
+      const offered = selectOptions(options);
       const initial = options.filter((_, j) => picked(question.options[j]!.id));
       if (question.multiple) {
         return {
           type: few ? "checkboxes" : "multi_static_select",
           action_id: "value",
-          options,
+          ...offered,
           ...(initial.length > 0 ? { initial_options: initial } : {})
         };
       }
       return {
         type: few ? "radio_buttons" : "static_select",
         action_id: "value",
-        options,
+        ...offered,
         ...(initial[0] ? { initial_option: initial[0] } : {})
       };
     }
@@ -669,9 +708,10 @@ function textInput(
   };
 }
 
+/** The agent's words above the first question, where the message had to cut them. */
 function preambleBlocks(request: HitlRequest): unknown[] {
-  return request.prompt
-    ? splitMrkdwn(toMrkdwn(request.prompt)).map(section)
+  return request.prompt && promptCut(request)
+    ? sections(toMrkdwn(request.prompt), FORM_TEXT, CUT_FORM)
     : [];
 }
 
@@ -687,16 +727,33 @@ function inputLabel(question: HitlQuestion): string {
   }
 }
 
-/** One question in the modal, whole, with its inputs holding `answer` if given. */
+/** What to do about the options a select has no room for, when there are any. */
+function optionsHint(question: HitlQuestion): { hint?: unknown } {
+  if (question.kind !== "choice") return {};
+  const { length } = question.options;
+  return length > FORM_OPTIONS
+    ? {
+        hint: plain(
+          `Slack has room for the first ${FORM_OPTIONS} of ${length} options. ` +
+            "To pick another, type it under Other."
+        )
+      }
+    : {};
+}
+
+/**
+ * One question in the modal, with its inputs holding `answer` if given: whole, but
+ * for one longer than a modal can hold (see {@link FORM_TEXT}).
+ */
 function questionBlocks(
   question: HitlQuestion,
   index: number,
   answer?: HitlAnswer
 ): unknown[] {
   const blocks: unknown[] = [
-    ...splitMrkdwn(questionMrkdwn(question, listsOptions(question))).map(
-      section
-    ),
+    ...splitMrkdwn(
+      questionMrkdwn(question, listsOptions(question), FORM_TEXT)
+    ).map(section),
     {
       type: "input",
       block_id: inputBlockId(index, question),
@@ -704,6 +761,7 @@ function questionBlocks(
       // A pick may be left for an answer typed in Other instead; a text
       // question has only its words, which Slack then requires.
       optional: question.kind !== "text",
+      ...optionsHint(question),
       element: inputElement(question, answer)
     }
   ];
@@ -718,6 +776,25 @@ function questionBlocks(
   return blocks;
 }
 
+/** What blocks take of a modal's two caps. */
+interface Size {
+  blocks: number;
+  bytes: number;
+}
+
+const encoder = new TextEncoder();
+
+function sizeOf(blocks: unknown[]): Size {
+  return {
+    blocks: blocks.length,
+    bytes: encoder.encode(JSON.stringify(blocks)).byteLength
+  };
+}
+
+function sum(a: Size, b: Size): Size {
+  return { blocks: a.blocks + b.blocks, bytes: a.bytes + b.bytes };
+}
+
 /**
  * The form's pages, as the positions of the questions on each. One page when the
  * whole form fits a modal. Past that, each page holds as many questions as fit,
@@ -727,9 +804,11 @@ function questionBlocks(
  * `saveHitlDraft` in `@dynamicagents/gates-core/storage`).
  */
 export function formPages(request: HitlRequest): number[][] {
-  const sizes = request.questions.map((q, i) => questionBlocks(q, i).length);
-  const preamble = promptCut(request) ? preambleBlocks(request).length : 0;
-  if (preamble + sizes.reduce((a, b) => a + b, 0) <= VIEW_BLOCKS) {
+  const sizes = request.questions.map((q, i) => sizeOf(questionBlocks(q, i)));
+  const preamble = sizeOf(preambleBlocks(request));
+  const fits = (size: Size, blocks: number) =>
+    size.blocks <= blocks && size.bytes <= VIEW_BYTES;
+  if (fits(sizes.reduce(sum, preamble), VIEW_BLOCKS)) {
     return [request.questions.map((_, i) => i)];
   }
   const room = VIEW_BLOCKS - 1;
@@ -737,12 +816,12 @@ export function formPages(request: HitlRequest): number[][] {
   let used = preamble;
   sizes.forEach((size, i) => {
     const page = pages[pages.length - 1]!;
-    if (page.length > 0 && used + size > room) {
+    if (page.length > 0 && !fits(sum(used, size), room)) {
       pages.push([i]);
       used = size;
     } else {
       page.push(i);
-      used += size;
+      used = sum(used, size);
     }
   });
   return pages;
@@ -771,7 +850,7 @@ export function formView(
   const meta: ViewMeta = { r: request.requestId, p: at };
   const blocks = [
     // The message holds the agent's words — unless they ran past it.
-    ...(at === 0 && promptCut(request) ? preambleBlocks(request) : []),
+    ...(at === 0 ? preambleBlocks(request) : []),
     ...pages[at]!.flatMap((i) => {
       const question = request.questions[i]!;
       const answer = Object.hasOwn(answers, question.id)
@@ -818,7 +897,7 @@ export function wordsView(
     submit: plain("Send"),
     close: plain("Cancel"),
     blocks: [
-      ...splitMrkdwn(questionMrkdwn(question, false)).map(section),
+      ...splitMrkdwn(questionMrkdwn(question, false, FORM_TEXT)).map(section),
       textInput(
         otherBlockId(index),
         question.kind === "approval" ? "Comment" : "Other",

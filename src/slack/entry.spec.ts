@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  TEST_GATE_OPTIONS,
   __resetGateForTests,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
@@ -11,7 +10,11 @@ import {
   gateOptions
 } from "@dynamicagents/gates-core/worker";
 import { testEnv as env } from "../../test/helpers/env.js";
-import { fakeBuiltins, installSlackGate } from "../../test/helpers/gate.js";
+import {
+  SLACK_GATE_OPTIONS,
+  fakeBuiltins,
+  installSlackGate
+} from "../../test/helpers/gate.js";
 import { createSlackGate } from "./entry.js";
 
 useStorageReset();
@@ -74,27 +77,35 @@ describe("createSlackGate", () => {
   });
 
   // A name in place of the id would match no channel, silently.
-  it.each(["da-agents-admin", "#general", "D012", "U012", "", undefined])(
-    "refuses adminChannelId = %j, and installs nothing",
-    (adminChannelId) => {
-      __resetGateForTests();
-      expect(() =>
-        createSlackGate({
-          options: {
-            ...TEST_GATE_OPTIONS,
-            adminChannelId: adminChannelId as string
-          }
-        })
-      ).toThrow(GateSetupError);
-      expect(() => adapter()).toThrow(GateSetupError);
-    }
-  );
+  it.each([
+    "da-agents-admin",
+    "#general",
+    "C",
+    "C012",
+    "C-not-an-id",
+    "C0123456789 ",
+    "D0123456789",
+    "U0123456789",
+    "",
+    undefined
+  ])("refuses adminChannelId = %j, and installs nothing", (adminChannelId) => {
+    __resetGateForTests();
+    expect(() =>
+      createSlackGate({
+        options: {
+          ...SLACK_GATE_OPTIONS,
+          adminChannelId: adminChannelId as string
+        }
+      })
+    ).toThrow(GateSetupError);
+    expect(() => adapter()).toThrow(GateSetupError);
+  });
 
   it.each(["C0123456789", "G0123456789"])(
     "takes %s as the admin channel",
     (adminChannelId) => {
       __resetGateForTests();
-      createSlackGate({ options: { ...TEST_GATE_OPTIONS, adminChannelId } });
+      createSlackGate({ options: { ...SLACK_GATE_OPTIONS, adminChannelId } });
       expect(gateOptions().adminChannelId).toBe(adminChannelId);
     }
   );
