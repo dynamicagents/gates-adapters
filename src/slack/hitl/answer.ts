@@ -2,14 +2,9 @@ import type { SlackViewStateValue } from "@chat-adapter/slack/webhook";
 import {
   HITL_APPROVE_OPTION_ID,
   HITL_REJECT_OPTION_ID,
-  MAX_MESSAGE_TEXT_BYTES,
   type HitlAnswer
 } from "@dynamicagents/g2a-protocol";
-import { answersText, type HitlRequest } from "@dynamicagents/gates-core/hitl";
-import {
-  renderTurn,
-  type TurnContext
-} from "@dynamicagents/gates-core/dispatch";
+import type { HitlRequest } from "@dynamicagents/gates-core/hitl";
 import { isRecord } from "../util/json.js";
 import {
   BACK_ACTION,
@@ -116,59 +111,46 @@ function entries(values: readonly SlackViewStateValue[]): Map<number, Entry> {
   return out;
 }
 
-const encoder = new TextEncoder();
-
 /**
- * Why a submitted modal cannot be sent, by the block each reason goes under —
- * or `undefined` when it can. Checked on the request path, so a mistake keeps
- * the modal open with everything typed still in it instead of spending the
- * question on an answer the agent would refuse.
- *
- * Every question needs an answer: a pick, or words. Slack enforces a required
- * input only by its being empty, so words that are only whitespace are caught
- * here. Then the text part the answers are sent with — {@link answersText}, the
- * labels and headings beside the words, in the `<turn>` of `turn` — is held to
- * the bound the agent holds a message's text to, with `earlier` the answers a
- * paged form's earlier pages hold: each page is held to what it brings the
- * total to.
+ * What each question a submitted page leaves unanswered is told, by the block it
+ * goes under, or `undefined` when none is. Every question needs an answer: a
+ * pick, or words. Slack enforces a required input only by its being empty, so
+ * words that are only whitespace are caught here.
  */
-export function formErrors(
-  request: HitlRequest,
-  values: readonly SlackViewStateValue[],
-  turn: TurnContext,
-  earlier: Record<string, HitlAnswer> = {}
+export function blankErrors(
+  values: readonly SlackViewStateValue[]
 ): Record<string, string> | undefined {
-  const errors: Record<string, string> = {};
-  let first: string | undefined;
-  let lastText: string | undefined;
+  const errors: [string, string][] = [];
   for (const entry of entries(values).values()) {
     const where = entry.blockId ?? entry.textBlockId;
-    first ??= where;
-    if (entry.text) lastText = entry.textBlockId;
-    if (entry.picks.length > 0 || entry.text) continue;
-    if (!where) continue;
-    errors[where] =
+    if (!where || entry.picks.length > 0 || entry.text) continue;
+    errors.push([
+      where,
       entry.kind === "choice"
         ? "Pick an option, or write yours in Other below."
         : entry.kind === "approval"
           ? "Approve, reject, or leave a comment below."
-          : "Write an answer.";
+          : "Write an answer."
+    ]);
   }
-  if (Object.keys(errors).length > 0) return errors;
-  const answers = formAnswers(request, values);
-  const where = lastText ?? first;
-  if (
-    answers &&
-    where &&
-    encoder.encode(
-      renderTurn(answersText(request, { ...earlier, ...answers }), turn)
-    ).byteLength > MAX_MESSAGE_TEXT_BYTES
-  ) {
-    return {
-      [where]: "These answers are too long to send — please shorten them."
-    };
-  }
-  return undefined;
+  return errors.length > 0 ? Object.fromEntries(errors) : undefined;
+}
+
+/**
+ * The error of a page whose answers are too long to send, under the last words
+ * typed on it, or under its first input when nothing was typed.
+ */
+export function tooLongError(
+  values: readonly SlackViewStateValue[]
+): Record<string, string> {
+  const page = [...entries(values).values()];
+  const where =
+    page.filter(({ text }) => text).at(-1)?.textBlockId ??
+    page[0]?.blockId ??
+    page[0]?.textBlockId;
+  return where
+    ? { [where]: "These answers are too long to send — please shorten them." }
+    : {};
 }
 
 /** One question's answer from what its inputs hold, or `undefined` for none. */
@@ -218,7 +200,7 @@ export function enteredAnswers(
 
 /**
  * The answers a submitted modal amounts to, keyed by question id — or `null`
- * when one it asked is unanswered, which {@link formErrors} has already
+ * when one it asked is unanswered, which {@link blankErrors} has already
  * refused on the request path.
  */
 export function formAnswers(

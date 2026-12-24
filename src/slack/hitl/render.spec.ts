@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import type { SlackViewStateValue } from "@chat-adapter/slack/webhook";
 import {
   HITL_REQUEST_TYPE,
-  MAX_MESSAGE_TEXT_BYTES,
   type HitlQuestion,
   type HitlRequestData
 } from "@dynamicagents/g2a-protocol";
@@ -18,11 +17,12 @@ import {
   splitMrkdwn
 } from "./render.js";
 import {
+  blankErrors,
   enteredAnswers,
   formAnswers,
-  formErrors,
   readControl,
-  readViewMeta
+  readViewMeta,
+  tooLongError
 } from "./answer.js";
 import {
   blocksText,
@@ -30,18 +30,6 @@ import {
   viewViolations
 } from "../../../test/helpers/slack-limits.js";
 import { approvalForm, choiceForm } from "../../../test/helpers/hitl.js";
-import {
-  renderTurn,
-  type TurnContext
-} from "@dynamicagents/gates-core/dispatch";
-
-/** The `<turn>` a form's answers are sent in, and the bytes it adds. */
-const TURN: TurnContext = {
-  author: { id: "U1", displayName: "Ada" },
-  channel: "general",
-  at: "2026-01-01T00:00:00.000Z"
-};
-const TURN_BYTES = new TextEncoder().encode(renderTurn("", TURN)).byteLength;
 
 // Pure rendering and parsing; no storage, so no `useStorageReset()`.
 
@@ -815,7 +803,7 @@ describe("the form's modal", () => {
       ["q4:approval", { picks: ["approve"] }],
       ["q4:other", { text: "" }]
     );
-    expect(formErrors(request, values, TURN)).toBeUndefined();
+    expect(blankErrors(values)).toBeUndefined();
     expect(formAnswers(request, values)).toEqual({
       db: { optionIds: ["pg"] },
       checks: { optionIds: ["lint", "test"], text: "and typecheck" },
@@ -827,15 +815,13 @@ describe("the form's modal", () => {
 
   it("refuses a question left without a pick or words, under that question", () => {
     expect(
-      formErrors(
-        request,
+      blankErrors(
         state(
           ["q0:choice", { picks: [] }],
           ["q0:other", { text: "   " }],
           ["q3:text", { text: "   " }],
           ["q4:approval", { picks: [] }]
-        ),
-        TURN
+        )
       )
     ).toEqual({
       "q0:choice": "Pick an option, or write yours in Other below.",
@@ -844,57 +830,24 @@ describe("the form's modal", () => {
     });
   });
 
-  it("refuses words longer together than the agent takes", () => {
-    const half = "x".repeat(MAX_MESSAGE_TEXT_BYTES / 2 + 1);
-    expect(
-      formErrors(
-        request,
-        state(["q0:other", { text: half }], ["q3:text", { text: half }]),
-        TURN
+  it.each<[string, string, SlackViewStateValue[]]>([
+    [
+      "the last words typed",
+      "q3:text",
+      state(
+        ["q0:other", { text: "long" }],
+        ["q3:text", { text: "longer" }],
+        ["q4:approval", { picks: ["approve"] }]
       )
-    ).toEqual({
-      "q3:text": "These answers are too long to send — please shorten them."
-    });
-  });
-
-  /**
-   * The agent measures the text part the answers go in, and that names each
-   * question beside its words: words that fit on their own can still make a
-   * message it refuses, after the question is spent.
-   */
-  it("measures the text the answers are sent with, headings included", () => {
-    const two = form([
-      { kind: "text", id: "a", prompt: "First?", header: "First" },
-      { kind: "text", id: "b", prompt: "Second?", header: "Second" }
-    ]);
-    // With their `<turn>`, the words alone come to two bytes under the bound.
-    const half = "x".repeat((MAX_MESSAGE_TEXT_BYTES - TURN_BYTES) / 2 - 1);
-    expect(
-      formErrors(
-        two,
-        state(["q0:text", { text: half }], ["q1:text", { text: half }]),
-        TURN
-      )
-    ).toEqual({
-      "q1:text": "These answers are too long to send — please shorten them."
-    });
-  });
-
-  it("measures the text as sent, in its `<turn>` and with lookalikes escaped", () => {
-    const one = form([{ kind: "text", id: "a", prompt: "Name it?" }]);
-    const fits = "x".repeat(MAX_MESSAGE_TEXT_BYTES - TURN_BYTES);
-    expect(formErrors(one, state(["q0:text", { text: fits }]), TURN)).toBe(
-      undefined
-    );
-    expect(
-      formErrors(one, state(["q0:text", { text: `${fits}x` }]), TURN)
-    ).toEqual({
-      "q0:text": "These answers are too long to send — please shorten them."
-    });
-    // `<turn` goes as `&lt;turn`, three bytes longer than it was typed.
-    const typed = `<turn ${"x".repeat(MAX_MESSAGE_TEXT_BYTES - TURN_BYTES - 8)}`;
-    expect(formErrors(one, state(["q0:text", { text: typed }]), TURN)).toEqual({
-      "q0:text": "These answers are too long to send — please shorten them."
+    ],
+    [
+      "the first input of a page with no words",
+      "q0:choice",
+      state(["q0:choice", { picks: ["0"] }], ["q4:approval", { picks: [] }])
+    ]
+  ])("says answers are too long under %s", (_where, blockId, values) => {
+    expect(tooLongError(values)).toEqual({
+      [blockId]: "These answers are too long to send — please shorten them."
     });
   });
 

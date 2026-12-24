@@ -1,4 +1,5 @@
 import { STARTED_BY_PROCESS } from "@dynamicagents/gates-core/storage";
+import type { TurnAuthor } from "@dynamicagents/gates-core/dispatch";
 import type { InboundTurn } from "@dynamicagents/gates-core/turns";
 import { getSlackUserName } from "./db/models/users.js";
 import type { ClassifiedMessageParams } from "./types.js";
@@ -24,6 +25,14 @@ export function feedText(p: ClassifiedMessageParams): string {
   return p.text;
 }
 
+/** Whoever wrote a turn. One the directory has no name for yet is named by id. */
+export async function authorOf(userId: string): Promise<TurnAuthor> {
+  return {
+    id: userId,
+    displayName: await getSlackUserName(userId).catch(() => null)
+  };
+}
+
 /** A classified Slack message as core takes it. */
 export async function inboundTurn(
   p: ClassifiedMessageParams
@@ -45,11 +54,7 @@ export async function inboundTurn(
     ...(p.editKind
       ? { routingText: `${p.text} ${p.prevText ?? ""}`.trim() }
       : {}),
-    // A user the directory has no name for yet is named by id.
-    author: {
-      id: p.userId,
-      displayName: await getSlackUserName(p.userId).catch(() => null)
-    },
+    author: await authorOf(p.userId),
     at: slackTsToIso(p.ts),
     // An edit and a delete carry the message's author, not whoever made the
     // change, so nobody on them asked for the work, and nobody is mentioned.

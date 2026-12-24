@@ -11,7 +11,6 @@ import { slackEnv } from "./env.js";
 import { guardTeamId } from "./slack-webhook-handler.js";
 import type { HitlAnswer } from "@dynamicagents/g2a-protocol";
 import {
-  getChannelName,
   getHitlForm,
   hitlDraftOf,
   saveHitlDraft,
@@ -19,20 +18,19 @@ import {
 } from "@dynamicagents/gates-core/storage";
 import {
   answerHumanPrompt,
+  answersFit,
   answersText,
-  type HitlRequest
+  type HitlRequest,
+  type HitlSubmission
 } from "@dynamicagents/gates-core/hitl";
-import type {
-  HitlSubmission,
-  TurnContext
-} from "@dynamicagents/gates-core/dispatch";
 import { formPages, formView, FORM_CALLBACK_ID } from "./hitl/render.js";
 import {
+  blankErrors,
   enteredAnswers,
   formAnswers,
-  formErrors,
   readControl,
-  readViewMeta
+  readViewMeta,
+  tooLongError
 } from "./hitl/answer.js";
 import {
   postEphemeral,
@@ -41,7 +39,7 @@ import {
   slackErrorFields
 } from "./wrappers/slack.js";
 import { isRecord } from "./util/json.js";
-import { getSlackUserName } from "./db/models/users.js";
+import { authorOf } from "./turn.js";
 
 const OK = () => new Response("ok", { status: 200 });
 
@@ -72,26 +70,6 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * The `<turn>` an answer is sent in: whoever answered, where the question was
- * asked, and now. Resolved the way a message's author and channel are, each named
- * by its id when no name is saved for it.
- */
-async function answerTurnContext(
-  channelId: string,
-  answeredBy: string
-): Promise<TurnContext> {
-  const [displayName, channelName] = await Promise.all([
-    getSlackUserName(answeredBy),
-    getChannelName(channelId)
-  ]);
-  return {
-    author: { id: answeredBy, displayName },
-    channel: channelName ?? channelId,
-    at: new Date().toISOString()
-  };
-}
-
-/**
  * Record a person's answers and resume the task. The first answer wins, through
  * core's atomic claim, and whoever lost is told so privately. The prompt keeps
  * its Answer button until core knows how the answer ended and asks the adapter to
@@ -103,9 +81,12 @@ async function answerHitl(
 ): Promise<void> {
   const outcome = await answerHumanPrompt(requestId, input);
   if (outcome.kind === "not-open" && outcome.form) {
-    await tellClosed(outcome.form, input.answeredBy);
+    await tellClosed(outcome.form, input.author.id);
   }
-  if (outcome.kind === "reopened") await offerAnswerAgain(outcome.form, input);
+  // `unsendable` was found on the request path, where it can still be put right.
+  if (outcome.kind === "reopened" || outcome.kind === "unsendable") {
+    await offerAnswerAgain(outcome.form, input);
+  }
 }
 
 /**
@@ -122,7 +103,7 @@ async function offerAnswerAgain(
   try {
     await postEphemeral({
       channelId: row.channelId,
-      userId: input.answeredBy,
+      userId: input.author.id,
       threadTs: row.replyThreadId,
       text: typed
         ? `⚠️ Your answer ${failed} What you wrote:\n${clip(answer, MAX_RETURNED_ANSWER_CHARS)}`
@@ -270,35 +251,32 @@ async function submitForm(
   }
   const request = row.requestJson;
   const values = payload.values ?? [];
-  // What the answers will be sent in: checked at this size, and sent in it.
-  const turn = await answerTurnContext(row.channelId, userId);
-  const send = (answers: Record<string, HitlAnswer>) => {
-    ctx.waitUntil(
-      answerHitl(row.requestId, { answers, answeredBy: userId, turn })
-    );
-    return close();
-  };
+  const refuse = (errors: Record<string, string>) =>
+    Response.json({ response_action: "errors", errors });
 
   const pages = formPages(request);
   const page = pages[meta.p];
   if (!page) return close();
   const onPage = idsAt(request, page);
   const kept = hitlDraftOf(row, userId)?.answers ?? {};
-  const errors = formErrors(
-    request,
-    values,
-    turn,
-    answersFor(kept, idsAt(request, pages.slice(0, meta.p).flat()), true)
-  );
-  if (errors) return Response.json({ response_action: "errors", errors });
+  const blank = blankErrors(values);
+  if (blank) return refuse(blank);
   const entered = formAnswers(request, values);
   if (!entered) {
-    // `formErrors` let it through, so the modal and the stored form disagree,
+    // `blankErrors` let it through, so the modal and the stored form disagree,
     // which a person cannot fix.
     console.error("[hitl] a submitted form answers nothing it asked", {
       requestId: row.requestId
     });
     return close();
+  }
+  // Each page is held to what it brings the total to, so the pages after it, kept
+  // from before it was gone back to, are left out until they are sent again.
+  const earlier = idsAt(request, pages.slice(0, meta.p).flat());
+  const soFar = { ...answersFor(kept, earlier, true), ...entered };
+  const author = await authorOf(userId);
+  if (!(await answersFit(row, { author, answers: soFar }))) {
+    return refuse(tooLongError(values));
   }
   const answers = { ...answersFor(kept, onPage, false), ...entered };
   const unanswered = (p: number[]) =>
@@ -307,9 +285,11 @@ async function submitForm(
   const next =
     meta.p + 1 < pages.length ? meta.p + 1 : pages.findIndex(unanswered);
   if (next === -1) {
-    return send(
-      Object.fromEntries(request.questions.map((q) => [q.id, answers[q.id]!]))
+    const all = Object.fromEntries(
+      request.questions.map((q) => [q.id, answers[q.id]!])
     );
+    ctx.waitUntil(answerHitl(row.requestId, { author, answers: all }));
+    return close();
   }
   if (!(await saveHitlDraft(row.requestId, userId, { page: next, answers }))) {
     ctx.waitUntil(

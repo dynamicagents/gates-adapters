@@ -611,9 +611,8 @@ describe("an answer that doesn't reach the agent", () => {
  * The agent runtime refuses message text over `MAX_MESSAGE_TEXT_BYTES`. If the
  * gate finds that out during the resume — which runs in `ctx.waitUntil`,
  * after the response has gone — the prompt has already been claimed, so the
- * answer is lost and the question can never be answered again. These three cases
- * pin the boundary that keeps it correctable instead: one byte over, exactly at
- * the limit, and the same limit measured in bytes rather than characters.
+ * answer is lost and the question can never be answered again. Core says what
+ * fits, and its own specs hold it to the byte; these are what a person sees of it.
  */
 describe("an over-long freeform answer", () => {
   const emptyCapture = (): Captured => ({
@@ -677,54 +676,6 @@ describe("an over-long freeform answer", () => {
       MAX_MESSAGE_TEXT_BYTES
     );
     expect((await getHitlForm("req-exact"))?.status).toBe("answered");
-  });
-
-  it("is refused one byte past the limit, counting its `<turn>`", async () => {
-    // Words that fit on their own, in a message the agent would refuse.
-    await seedParkedRequest("req-wrapped");
-    const captured = emptyCapture();
-    stub(captured);
-
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(
-        freeformSubmission(
-          "req-wrapped",
-          "a".repeat(MAX_MESSAGE_TEXT_BYTES - WRAPPER_BYTES + 1)
-        )
-      ),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-
-    expect(await res.json()).toMatchObject({ response_action: "errors" });
-    expect(captured.resumeMessages).toEqual([]);
-    expect((await getHitlForm("req-wrapped"))?.status).toBe("awaiting");
-  });
-
-  it("measures bytes, not characters", async () => {
-    // The distinction the contract is explicit about. This answer is well under
-    // the limit in characters and one byte over it in UTF-8, so a length check
-    // would let it through to be refused by the agent, too late to fix.
-    await seedParkedRequest("req-utf8");
-    const captured = emptyCapture();
-    stub(captured);
-
-    const multibyte = "é".repeat(MAX_MESSAGE_TEXT_BYTES / 2) + "a";
-    expect(multibyte.length).toBeLessThan(MAX_MESSAGE_TEXT_BYTES);
-
-    const ctx = createExecutionContext();
-    const res = await handleSlackInteractivity(
-      await interactivityRequest(freeformSubmission("req-utf8", multibyte)),
-      ctx
-    );
-    await waitOnExecutionContext(ctx);
-
-    expect(res.status).toBe(200);
-    expect(
-      ((await res.json()) as { response_action?: string }).response_action
-    ).toBe("errors");
-    expect((await getHitlForm("req-utf8"))?.status).toBe("awaiting");
   });
 });
 
