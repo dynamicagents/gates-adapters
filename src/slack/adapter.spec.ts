@@ -158,7 +158,6 @@ describe("Slack adapter: human-in-the-loop prompts", () => {
     ]);
 
     await deliverHitlRequest(
-      "tok-hitl",
       row,
       agent,
       makeSnapshot({ state: TaskState.TASK_STATE_INPUT_REQUIRED }),
