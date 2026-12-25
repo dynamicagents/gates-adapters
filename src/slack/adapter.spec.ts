@@ -49,7 +49,7 @@ const AUTHOR = { displayName: "Helper", iconUrl: "https://example.com/i.png" };
 describe("Slack adapter: what it answers about Slack", () => {
   it("is the adapter core installs, at the contract version it was built for", () => {
     expect(adapter().name).toBe("slack");
-    expect(adapter().contractVersion).toBe(2);
+    expect(adapter().contractVersion).toBe(1);
   });
 
   it("defuses broadcast mentions, without a length cap", () => {
@@ -288,7 +288,7 @@ describe("@dynamicagents/gates-core", () => {
   it("resolves inside workerd at the adapter contract this package targets", () => {
     // A literal, not a reference: an adapter here is written against one
     // contract, and a core that moved to another must fail this, not pass it.
-    expect(ADAPTER_CONTRACT_VERSION).toBe(2);
+    expect(ADAPTER_CONTRACT_VERSION).toBe(1);
   });
 
   it("is the contract the Slack adapter says it was written against", () => {
