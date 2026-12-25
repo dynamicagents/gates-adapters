@@ -42,20 +42,14 @@ export const SLACK_GATE_OPTIONS = {
   adminChannelId: "C0ADMIN0000"
 };
 
-/**
- * Install a fresh Slack gate, replacing whatever the last one was. `builtins:
- * null` installs one with none. `test/setup.ts` installs the default before
- * every case; a spec that needs other built-ins calls this itself.
- */
+/** Install a fresh Slack gate, defaulting to Agents Admin and onboarding. */
 export function installSlackGate(
-  config: { builtins?: GateBuiltins<SlackEnv> | null } = {}
+  builtins: GateBuiltins<SlackEnv> = fakeBuiltins()
 ): Gate<SlackEnv> {
   __resetGateForTests();
-  const builtins =
-    config.builtins === undefined ? fakeBuiltins() : config.builtins;
   return createGate({
     adapter: slackAdapter({ teamId: TEAM_ID }),
-    ...(builtins ? { builtins } : {}),
+    builtins,
     options: SLACK_GATE_OPTIONS
   });
 }
