@@ -29,7 +29,8 @@ import { slackAdapter } from "@dynamicagents/gates-adapters/slack";
 import { builtins } from "./builtins"; // optional: your built-in agents
 
 const gate = createGate<Env>({
-  adapter: slackAdapter({ teamId: env.SLACK_TEAM_ID, builtins }),
+  adapter: slackAdapter({ teamId: env.SLACK_TEAM_ID }),
+  builtins,
   options: {
     publicOrigin: env.PUBLIC_ORIGIN,
     adminChannelId: env.ADMIN_CHANNEL_ID,
@@ -116,7 +117,7 @@ export default {
 
 **Built-in agents are supplied by the deploying gate.** This package never
 imports `@dynamicagents/agents-core`, so it cannot host agents. A gate that has
-some passes an `AdapterBuiltins` (from `@dynamicagents/gates-core`) as
+some passes a `GateBuiltins` (from `@dynamicagents/gates-core`) to `createGate` as
 `builtins`: who they are, the identity each is called as in a channel, their
 endpoint and in-process transport, the key their callbacks are signed with,
 and their own routes. Without `builtins`, a registry row of kind `local` is

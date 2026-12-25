@@ -1,4 +1,4 @@
-import type { AdapterBuiltins } from "@dynamicagents/gates-core";
+import type { GateBuiltins } from "@dynamicagents/gates-core";
 import {
   TEST_GATE_OPTIONS,
   __resetGateForTests
@@ -15,8 +15,8 @@ import type { SlackEnv } from "../../src/slack/env.js";
  * never imports.
  */
 export function fakeBuiltins(
-  given: Partial<Omit<AdapterBuiltins<SlackEnv>, "agents">> = {}
-): AdapterBuiltins<SlackEnv> {
+  given: Partial<Omit<GateBuiltins<SlackEnv>, "agents">> = {}
+): GateBuiltins<SlackEnv> {
   const missing = (method: string) => () => {
     throw new Error(`fakeBuiltins: ${method} was not given to this spec`);
   };
@@ -48,16 +48,14 @@ export const SLACK_GATE_OPTIONS = {
  * every case; a spec that needs other built-ins calls this itself.
  */
 export function installSlackGate(
-  config: { builtins?: AdapterBuiltins<SlackEnv> | null } = {}
+  config: { builtins?: GateBuiltins<SlackEnv> | null } = {}
 ): Gate<SlackEnv> {
   __resetGateForTests();
   const builtins =
     config.builtins === undefined ? fakeBuiltins() : config.builtins;
   return createGate({
-    adapter: slackAdapter({
-      teamId: TEAM_ID,
-      ...(builtins ? { builtins } : {})
-    }),
+    adapter: slackAdapter({ teamId: TEAM_ID }),
+    ...(builtins ? { builtins } : {}),
     options: SLACK_GATE_OPTIONS
   });
 }

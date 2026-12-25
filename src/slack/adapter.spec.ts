@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADAPTER_CONTRACT_VERSION } from "@dynamicagents/gates-core";
 import { getAgent, registerAgent } from "@dynamicagents/gates-core/agents";
-import { getHitlForm } from "@dynamicagents/gates-core/hitl";
 import {
   adapter,
   choiceForm,
@@ -9,7 +8,8 @@ import {
   deliverHitlRequest,
   getAgentTaskByToken,
   makeSnapshot,
-  useStorageReset
+  useStorageReset,
+  getHitlForm
 } from "@dynamicagents/gates-core/testing";
 import { TaskState } from "@a2a-js/sdk";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
@@ -49,7 +49,7 @@ const AUTHOR = { displayName: "Helper", iconUrl: "https://example.com/i.png" };
 describe("Slack adapter: what it answers about Slack", () => {
   it("is the adapter core installs, at the contract version it was built for", () => {
     expect(adapter().name).toBe("slack");
-    expect(adapter().contractVersion).toBe(1);
+    expect(adapter().contractVersion).toBe(2);
   });
 
   it("defuses broadcast mentions, without a length cap", () => {
@@ -288,7 +288,7 @@ describe("@dynamicagents/gates-core", () => {
   it("resolves inside workerd at the adapter contract this package targets", () => {
     // A literal, not a reference: an adapter here is written against one
     // contract, and a core that moved to another must fail this, not pass it.
-    expect(ADAPTER_CONTRACT_VERSION).toBe(1);
+    expect(ADAPTER_CONTRACT_VERSION).toBe(2);
   });
 
   it("is the contract the Slack adapter says it was written against", () => {

@@ -1,6 +1,5 @@
 import {
   defineAdapter,
-  type AdapterBuiltins,
   type GateAdapter,
   type GateOptions,
   type HitlPromptState,
@@ -126,19 +125,13 @@ function assertTeamId(teamId: string): void {
 }
 
 /** What the deploying gate gives the Slack adapter. */
-export interface SlackAdapterConfig<Env extends SlackEnv = SlackEnv> {
+export interface SlackAdapterConfig {
   /**
    * The id of the workspace the gate serves (`T…`). A gate is bound to one for
    * good, since every channel and user id it keeps is that workspace's: a request
    * from another is refused, and a bot token of another saves no names.
    */
   teamId: string;
-  /**
-   * The built-in agents the gate hosts, if any. They run on the agent
-   * runtime, which this package never imports, so the deploying Worker builds
-   * them and passes them in.
-   */
-  builtins?: AdapterBuiltins<Env>;
 }
 
 /**
@@ -147,7 +140,7 @@ export interface SlackAdapterConfig<Env extends SlackEnv = SlackEnv> {
  * `GateSetupError` for a `teamId` that is not a workspace id.
  */
 export function slackAdapter<Env extends SlackEnv = SlackEnv>(
-  config: SlackAdapterConfig<Env>
+  config: SlackAdapterConfig
 ): GateAdapter<Env> {
   const { teamId } = config;
   assertTeamId(teamId);
@@ -156,7 +149,7 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     // The adapter contract this adapter is written against, as a literal. Left
     // out, it would be read from whichever gates-core is installed beside this
     // package, and core's startup check against that same value could not fail.
-    contractVersion: 1,
+    contractVersion: 2,
 
     // No length cap here: core applies its own after this.
     sanitize: sanitizeSlackText,
@@ -249,7 +242,6 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
       assertAdminChannelId(options);
       configureSlackTeamId(teamId);
     },
-    routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId),
-    ...(config.builtins ? { builtins: config.builtins } : {})
+    routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId)
   });
 }

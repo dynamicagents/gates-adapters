@@ -4,6 +4,7 @@ import { createGate, GateSetupError } from "@dynamicagents/gates-core/worker";
 import {
   __resetGateForTests,
   adapter,
+  gateBuiltins,
   gateOptions,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
@@ -71,7 +72,7 @@ describe("a gate on the Slack adapter", () => {
 
   it("installs no built-ins when given none", () => {
     installSlackGate({ builtins: null });
-    expect(adapter().builtins).toBeUndefined();
+    expect(gateBuiltins()).toBeUndefined();
   });
 
   // A name in place of the id would match no channel, silently.

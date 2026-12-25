@@ -4,7 +4,6 @@ import {
   attachAgentChannel,
   registerAgent
 } from "@dynamicagents/gates-core/agents";
-import { getHitlForm } from "@dynamicagents/gates-core/hitl";
 import { STARTED_BY_PROCESS } from "@dynamicagents/gates-core/turns";
 import {
   agentEndpoint,
@@ -13,7 +12,8 @@ import {
   getOpenAgentTaskInThread,
   setAllowedRemoteAgentDomains,
   setHitlFormPromptMessageId,
-  useStorageReset
+  useStorageReset,
+  getHitlForm
 } from "@dynamicagents/gates-core/testing";
 import { testEnv as env } from "../../test/helpers/env.js";
 import {

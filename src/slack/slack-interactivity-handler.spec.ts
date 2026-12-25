@@ -6,7 +6,7 @@ import {
   MAX_MESSAGE_TEXT_BYTES
 } from "@dynamicagents/g2a-protocol";
 import { registerAgent } from "@dynamicagents/gates-core/agents";
-import { getHitlForm, saveHitlDraft } from "@dynamicagents/gates-core/hitl";
+import { saveHitlDraft } from "@dynamicagents/gates-core/hitl";
 import { saveChannelNames } from "@dynamicagents/gates-core/storage";
 import { turnAuthorId } from "@dynamicagents/gates-core/turns";
 import {
@@ -27,7 +27,8 @@ import {
   setAllowedRemoteAgentDomains,
   setHitlFormPromptMessageId,
   suspendForInput,
-  useStorageReset
+  useStorageReset,
+  getHitlForm
 } from "@dynamicagents/gates-core/testing";
 import {
   createExecutionContext,

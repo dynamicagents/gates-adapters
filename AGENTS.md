@@ -39,8 +39,8 @@ channel. It names a turn's author, mentions people and says who answered, and
 decides nothing by any of it.
 
 **An adapter never imports `@dynamicagents/agents-core`.** The built-in agents run on
-the agent runtime, so they stay in the deploying gate, which builds an
-`AdapterBuiltins` and passes it to `slackAdapter`. A published adapter that
+the agent runtime, so they stay in the deploying gate, which builds a
+`GateBuiltins` and passes it to `createGate`. A published adapter that
 imported the runtime would pull the agent side's release train into every gate.
 The `no-restricted-imports` rule in [`eslint.config.js`](eslint.config.js)
 holds that line. For the same reason, specs that drive the real built-in agents

@@ -14,10 +14,9 @@ import {
   answerHumanPrompt,
   answersFit,
   answersText,
-  getHitlForm,
-  getHitlFormByPlatformRef,
-  hitlDraftOf,
-  type HitlFormRow,
+  getHumanPrompt,
+  type HitlDraft,
+  type HitlPrompt,
   type HitlRequest,
   type HitlSubmission,
   saveHitlDraft
@@ -45,7 +44,7 @@ import { authorOf } from "./turn.js";
 const OK = () => new Response("ok", { status: 200 });
 
 /** Ephemeral notice text when a click lands on a prompt that is no longer open. */
-function alreadyResolvedText(row: HitlFormRow): string {
+function alreadyResolvedText(row: HitlPrompt): string {
   switch (row.status) {
     case "answered":
       return row.answeredBy
@@ -103,18 +102,18 @@ async function answerHitl(
  * with their typed text so it is not lost. `outcome` says what that leaves them.
  */
 async function returnAnswer(
-  row: HitlFormRow,
+  row: HitlPrompt,
   input: HitlSubmission,
   outcome: string
 ): Promise<void> {
   const failed = `didn't reach *${row.agentName}*, ${outcome}`;
   const typed = Object.values(input.answers).some((a) => a.text);
-  const answer = answersText(row.requestJson, input.answers);
+  const answer = answersText(row.request, input.answers);
   try {
     await postEphemeral({
-      channelId: row.channelId,
+      channelId: row.ref.channelId,
       userId: input.author.id,
-      threadTs: row.replyThreadId,
+      threadTs: row.ref.replyThreadId,
       text: typed
         ? `⚠️ Your answer ${failed} What you wrote:\n${clip(answer, MAX_RETURNED_ANSWER_CHARS)}`
         : `⚠️ Your answer (*${clip(answer, MAX_NOTE_LABEL_CHARS)}*) ${failed}`
@@ -128,11 +127,11 @@ async function returnAnswer(
 }
 
 /** A note to whoever clicked a prompt that is no longer open. */
-async function tellClosed(row: HitlFormRow, userId: string): Promise<void> {
+async function tellClosed(row: HitlPrompt, userId: string): Promise<void> {
   await postEphemeral({
-    channelId: row.channelId,
+    channelId: row.ref.channelId,
     userId,
-    threadTs: row.replyThreadId,
+    threadTs: row.ref.replyThreadId,
     text: alreadyResolvedText(row)
   });
 }
@@ -144,7 +143,7 @@ async function handleBlockActions(
   for (const action of payload.actions) {
     const control = readControl(action);
     if (!control) continue;
-    const row = await findPrompt(control);
+    const row = await getHumanPrompt(control, payload.userId);
     if (!row) continue;
 
     if (row.status !== "awaiting") {
@@ -153,19 +152,19 @@ async function handleBlockActions(
     }
 
     if (control.kind === "back") {
-      await goBack(row, payload, control.page);
+      await goBack(row, row.draft, payload, control.page);
       continue;
     }
 
     if (!payload.triggerId) continue;
     // The Answer button opens where this person left a paged form, with what
     // they had entered.
-    const draft = hitlDraftOf(row, payload.userId);
+    const { draft } = row;
     const layoutVersion = draft && draft.layoutVersion !== 2 ? 1 : 2;
     try {
       await openView(
         payload.triggerId,
-        formView(row.requestJson, draft?.page, draft?.answers, layoutVersion)
+        formView(row.request, draft?.page, draft?.answers, layoutVersion)
       );
     } catch (err) {
       console.error("[hitl] failed to open the form", {
@@ -174,14 +173,6 @@ async function handleBlockActions(
       });
     }
   }
-}
-
-function findPrompt(
-  control: ReturnType<typeof requestOf>
-): Promise<HitlFormRow | null> {
-  return control.requestId !== undefined
-    ? getHitlForm(control.requestId)
-    : getHitlFormByPlatformRef(control.platformRef);
 }
 
 /** The ids of the questions at `positions`. */
@@ -209,13 +200,14 @@ function answersFor(
  * kept, finished or not, and the earlier page shown holding what was entered.
  */
 async function goBack(
-  row: HitlFormRow,
+  row: HitlPrompt,
+  draft: HitlDraft | undefined,
   payload: SlackBlockActionsPayload,
   page: number
 ): Promise<void> {
   const view = payload.raw.view;
   if (!isRecord(view) || typeof view.id !== "string") return;
-  const request = row.requestJson;
+  const request = row.request;
   const leaving = readViewMeta(
     typeof view.private_metadata === "string"
       ? view.private_metadata
@@ -226,7 +218,7 @@ async function goBack(
     request,
     formPages(request, layoutVersion)[leaving?.p ?? -1] ?? []
   );
-  const kept = hitlDraftOf(row, payload.userId)?.answers ?? {};
+  const kept = draft?.answers ?? {};
   const answers = {
     ...answersFor(kept, onPage, false),
     ...enteredAnswers(
@@ -269,15 +261,15 @@ async function submitForm(
   // An empty 200 tells Slack to close the modal.
   const close = () => new Response(null, { status: 200 });
   const meta = readViewMeta(payload.privateMetadata);
-  const row = meta ? await findPrompt(requestOf(meta)) : null;
-  if (!meta || !row) return close();
   const userId = payload.userId;
+  const row = meta ? await getHumanPrompt(requestOf(meta), userId) : null;
+  if (!meta || !row) return close();
   if (row.status !== "awaiting") {
     ctx.waitUntil(tellClosed(row, userId));
     return close();
   }
-  const request = row.requestJson;
-  const kept = hitlDraftOf(row, userId)?.answers ?? {};
+  const request = row.request;
+  const kept = row.draft?.answers ?? {};
   const values = restoreSavedInputs(request, payload.values ?? [], kept);
   const refuse = (errors: Record<string, string>) =>
     Response.json({ response_action: "errors", errors });
@@ -327,7 +319,9 @@ async function submitForm(
     }))
   ) {
     ctx.waitUntil(
-      getHitlForm(row.requestId).then((now) => now && tellClosed(now, userId))
+      getHumanPrompt({ requestId: row.requestId }, userId).then(
+        (now) => now && tellClosed(now, userId)
+      )
     );
     return close();
   }
