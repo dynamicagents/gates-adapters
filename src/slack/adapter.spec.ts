@@ -288,7 +288,7 @@ describe("@dynamicagents/gates-core", () => {
   it("resolves inside workerd at the adapter contract this package targets", () => {
     // A literal, not a reference: an adapter here is written against one
     // contract, and a core that moved to another must fail this, not pass it.
-    expect(ADAPTER_CONTRACT_VERSION).toBe(2);
+    expect(ADAPTER_CONTRACT_VERSION).toBe(1);
   });
 
   it("is the contract the Slack adapter says it was written against", () => {

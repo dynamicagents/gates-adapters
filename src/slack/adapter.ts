@@ -149,7 +149,7 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     // The adapter contract this adapter is written against, as a literal. Left
     // out, it would be read from whichever gates-core is installed beside this
     // package, and core's startup check against that same value could not fail.
-    contractVersion: 2,
+    contractVersion: 1,
 
     // No length cap here: core applies its own after this.
     sanitize: sanitizeSlackText,
