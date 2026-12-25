@@ -53,6 +53,7 @@
   "dependencies": {
     "@chat-adapter/slack": "^4.47.0",
     "@dynamicagents/g2a-protocol": "^0.8.0",
+    "@noble/hashes": "^2.5.1",
     "slackify-markdown": "^5.0.0"
   },
   "peerDependencies": {

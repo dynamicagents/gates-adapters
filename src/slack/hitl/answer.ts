@@ -6,6 +6,7 @@ import {
 } from "@dynamicagents/g2a-protocol";
 import type { HitlRequest } from "@dynamicagents/gates-core/hitl";
 import { isRecord } from "../util/json.js";
+import type { RequestReference } from "./reference.js";
 import {
   BACK_ACTION,
   OPEN_ACTION,
@@ -19,20 +20,33 @@ import {
  * `./render.ts` writes.
  */
 
-/** What a click on one of the prompt's controls asks for. */
-export type Control =
+type ControlRequest =
+  | { requestId: string; platformRef?: never }
+  | { platformRef: string; requestId?: never };
+
+type ControlAction =
   /** Open the form's modal. */
-  | { kind: "open"; requestId: string }
+  | { kind: "open" }
   /** Go back to `page` of a paged form, from the modal showing a later one. */
-  | { kind: "back"; requestId: string; page: number };
+  | { kind: "back"; page: number };
+
+/** What a click on one of the prompt's controls asks for. */
+export type Control = ControlAction & ControlRequest;
 
 function controlValue(value: string | undefined): ControlValue | null {
   if (!value) return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    return isRecord(parsed) && typeof parsed.r === "string" && parsed.r
-      ? (parsed as unknown as ControlValue)
-      : null;
+    if (!isRecord(parsed)) return null;
+    const page = typeof parsed.p === "number" ? { p: parsed.p } : {};
+    const version: { v?: 2 } = parsed.v === 2 ? { v: parsed.v } : {};
+    if (typeof parsed.r === "string" && parsed.r && !("k" in parsed)) {
+      return { r: parsed.r, ...page, ...version };
+    }
+    if (typeof parsed.k === "string" && parsed.k && !("r" in parsed)) {
+      return { k: parsed.k, ...page, ...version };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -45,31 +59,28 @@ export function readControl(action: {
 }): Control | null {
   const value = controlValue(action.value);
   if (!value) return null;
+  const request = requestOf(value);
   if (action.actionId === BACK_ACTION) {
     return typeof value.p === "number"
-      ? { kind: "back", requestId: value.r, page: value.p }
+      ? { kind: "back", ...request, page: value.p }
       : null;
   }
   if (action.actionId === OPEN_ACTION) {
-    return { kind: "open", requestId: value.r };
+    return { kind: "open", ...request };
   }
   return null;
 }
 
 /** What a modal's `private_metadata` says it shows, or `null` for none of ours. */
 export function readViewMeta(metadata: string | undefined): ViewMeta | null {
-  if (!metadata) return null;
-  try {
-    const parsed: unknown = JSON.parse(metadata);
-    return isRecord(parsed) &&
-      typeof parsed.r === "string" &&
-      parsed.r &&
-      typeof parsed.p === "number"
-      ? (parsed as unknown as ViewMeta)
-      : null;
-  } catch {
-    return null;
-  }
+  const value = controlValue(metadata);
+  return value && typeof value.p === "number" ? { ...value, p: value.p } : null;
+}
+
+export function requestOf(reference: RequestReference): ControlRequest {
+  return "r" in reference
+    ? { requestId: reference.r }
+    : { platformRef: reference.k };
 }
 
 /** One question's state in a submitted modal: what was picked, and what was typed. */
@@ -82,11 +93,45 @@ interface Entry {
   textBlockId?: string;
 }
 
+/** Slack could not display these initial values, so use the stored draft on blank. */
+export function restoreSavedInputs(
+  request: HitlRequest,
+  values: readonly SlackViewStateValue[],
+  saved: Record<string, HitlAnswer>
+): SlackViewStateValue[] {
+  return values.map((value) => {
+    const match = /^q(\d+):([a-z]+\+?):saved$/.exec(value.blockId);
+    if (!match) return value;
+    const question = request.questions[Number(match[1])];
+    if (!question || !Object.hasOwn(saved, question.id)) return value;
+    const answer = saved[question.id]!;
+    const role = match[2];
+    if (role === "text" || role === "other") {
+      return { ...value, value: value.value ?? answer.text };
+    }
+    if (
+      !answer.optionIds ||
+      value.selectedOptionValue ||
+      value.selectedOptionValues?.length
+    ) {
+      return value;
+    }
+    const selected = new Set(answer.optionIds);
+    const selectedOptionValues =
+      question.kind === "choice"
+        ? question.options.flatMap((option, index) =>
+            selected.has(option.id) ? [String(index)] : []
+          )
+        : answer.optionIds;
+    return { ...value, selectedOptionValues };
+  });
+}
+
 /** Each question's state in a submitted modal, by the question's position. */
 function entries(values: readonly SlackViewStateValue[]): Map<number, Entry> {
   const out = new Map<number, Entry>();
   for (const value of values) {
-    const match = /^q(\d+):(.+)$/.exec(value.blockId);
+    const match = /^q(\d+):([a-z]+\+?)(?::saved)?$/.exec(value.blockId);
     if (!match) continue;
     const index = Number(match[1]);
     const entry = out.get(index) ?? { picks: [] };

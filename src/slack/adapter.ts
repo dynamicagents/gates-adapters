@@ -6,9 +6,13 @@ import {
   type HitlPromptState,
   type PostedHitlForm
 } from "@dynamicagents/gates-core";
-import { answersText } from "@dynamicagents/gates-core/hitl";
+import {
+  answersText,
+  saveHitlFormPlatformRef
+} from "@dynamicagents/gates-core/hitl";
 import { GateSetupError } from "@dynamicagents/gates-core/worker";
-import type { SlackEnv } from "./env.js";
+import { configureSlackTeamId, type SlackEnv } from "./env.js";
+import { requestReference } from "./hitl/reference.js";
 import {
   answeredBlocks,
   answeredFallbackBlocks,
@@ -171,6 +175,10 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     },
 
     async askHuman(ref, form) {
+      const reference = requestReference(form.requestId);
+      if ("k" in reference) {
+        await saveHitlFormPlatformRef(form.requestId, reference.k);
+      }
       // `startedBy` is whoever sent the message that woke the agent, so a form
       // with a question in it mentions the person who started the task; a
       // sentinel renders as no mention at all.
@@ -237,7 +245,10 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
       }
     },
 
-    checkOptions: assertAdminChannelId,
+    checkOptions(options) {
+      assertAdminChannelId(options);
+      configureSlackTeamId(teamId);
+    },
     routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId),
     ...(config.builtins ? { builtins: config.builtins } : {})
   });

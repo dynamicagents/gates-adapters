@@ -652,6 +652,31 @@ describe("the controls", () => {
     ).toEqual({ kind: "back", requestId: "req-1", page: 0 });
   });
 
+  it("uses the same short reference in Answer, Back and modal metadata", () => {
+    const request = { ...manyQuestions(40), requestId: "界".repeat(2_100) };
+    const blocks = requestBlocks(request, NOBODY);
+    const [answer] = buttonsOf(blocks);
+    const opened = readControl({
+      actionId: answer!.action_id,
+      value: answer!.value
+    });
+    const view = formView(request, 1);
+    const [back] = buttonsOf(view.blocks as unknown[]);
+    expect(messageViolations(blocks)).toEqual([]);
+    expect(viewViolations(view)).toEqual([]);
+    expect(opened?.platformRef).toHaveLength(64);
+    expect(readViewMeta(view.private_metadata as string)).toMatchObject({
+      k: opened?.platformRef
+    });
+    expect(
+      readControl({ actionId: back!.action_id, value: back!.value })
+    ).toEqual({
+      kind: "back",
+      platformRef: opened?.platformRef,
+      page: 0
+    });
+  });
+
   it("ignore anything that is not one of them", () => {
     expect(readControl({ actionId: "something", value: "x" })).toBeNull();
     expect(readControl({ actionId: "hitl-open", value: "{}" })).toBeNull();
@@ -707,7 +732,8 @@ describe("the form's modal", () => {
     // One page: sent from it, with nothing to page back to.
     expect(readViewMeta(view.private_metadata as string)).toEqual({
       r: "req-1",
-      p: 0
+      p: 0,
+      v: 2
     });
     expect(view.title).toEqual({ type: "plain_text", text: "Your answer" });
     expect(view.submit).toEqual({ type: "plain_text", text: "Send" });
@@ -944,6 +970,23 @@ describe("a form too long for one modal", () => {
     pages.forEach((_, p) => {
       expect(viewViolations(formView(long, p))).toEqual([]);
     });
+  });
+
+  it("keeps room to restore long answers within Slack's serialized view limit", () => {
+    const request = form(
+      Array.from({ length: 8 }, (_, i) => ({
+        kind: "text",
+        id: `q${i}`,
+        prompt: `Question ${i}? ${"長い説明。".repeat(3_800)}`
+      }))
+    );
+    const answer = '"'.repeat(47_800);
+    const view = formView(request, 0, { q0: { text: answer } });
+    expect(formPages(request)[0]!.length).toBeLessThan(
+      formPages(request, 1)[0]!.length
+    );
+    expect(viewViolations(view)).toEqual([]);
+    expect(inputsOf(view)[0]!.element.initial_value).toBe(answer);
   });
 
   it("keeps a form that fits on one page whole", () => {

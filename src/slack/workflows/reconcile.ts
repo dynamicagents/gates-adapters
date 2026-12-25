@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import type { SlackEnv } from "../env.js";
+import { configuredSlackTeamId, type SlackEnv } from "../env.js";
 import { saveSlackUserNames, type SlackUserName } from "../users.js";
 import {
   saveChannelNames,
@@ -31,7 +31,7 @@ export interface UserSyncResult {
 
 export interface ReconcilePayload {
   /** The workspace the gate serves. */
-  teamId: string;
+  teamId?: string;
 }
 
 /**
@@ -90,7 +90,7 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
     // invisible. We log the real cause, then rethrow to preserve retry/backoff.
     try {
       const team = await step.do("anchor-team-id", () =>
-        checkTeam(event.payload.teamId)
+        checkTeam(event.payload?.teamId ?? configuredSlackTeamId())
       );
       if (team.drifted) return result;
 

@@ -11,6 +11,7 @@ import {
 } from "@dynamicagents/gates-core/hitl";
 import { slackifyMarkdown } from "slackify-markdown";
 import { sanitizeSlackText } from "../util/slack-text.js";
+import { requestReference, type RequestReference } from "./reference.js";
 
 /**
  * How a human-in-the-loop form looks in Slack: the questions, their options,
@@ -66,6 +67,9 @@ const VIEW_BLOCKS = 100;
 /** Slack's cap on a modal, 250 KB as JSON, less room for all but its blocks. */
 const VIEW_BYTES = 240_000;
 
+/** Leave room on stable pages for text and selections restored from a draft. */
+const DRAFT_BYTES = 100_000;
+
 /**
  * What one question may take of a modal, and the agent's words above the first:
  * their text, and the options a select offers. A page always holds one question,
@@ -104,19 +108,13 @@ export const BACK_ACTION = "hitl-back";
  * to. A control is found by its value rather than its action id, which Slack caps
  * at 255 characters — less than an agent's request id may be.
  */
-export interface ControlValue {
-  r: string;
-  p?: number;
-}
+export type ControlValue = RequestReference & { p?: number; v?: 2 };
 
 /**
  * What a modal's `private_metadata` carries: the request, and the page of the
  * form it shows.
  */
-export interface ViewMeta {
-  r: string;
-  p: number;
-}
+export type ViewMeta = RequestReference & { p: number; v?: 2 };
 
 /**
  * The `block_id` of a question's input in the modal: its position, its kind,
@@ -137,6 +135,20 @@ export interface SectionBlock {
   type: "section";
   text: { type: "mrkdwn"; text: string };
 }
+
+interface InputBlock {
+  type: "input";
+  block_id: string;
+  label: ReturnType<typeof plain>;
+  optional: boolean;
+  hint?: ReturnType<typeof plain>;
+  element: Record<string, unknown>;
+}
+
+type ViewBlock =
+  | SectionBlock
+  | InputBlock
+  | { type: "actions"; block_id: string; elements: unknown[] };
 
 function section(text: string): SectionBlock {
   return { type: "section", text: { type: "mrkdwn", text } };
@@ -435,7 +447,12 @@ function controlBlocks(request: HitlRequest): unknown[] {
       type: "actions",
       block_id: "hitl-controls",
       elements: [
-        button("Answer", OPEN_ACTION, { r: request.requestId }, "primary")
+        button(
+          "Answer",
+          OPEN_ACTION,
+          requestReference(request.requestId),
+          "primary"
+        )
       ]
     }
   ];
@@ -612,7 +629,10 @@ function initialText(text: string | undefined): { initial_value?: string } {
  * The element a question is answered with — a group for a few options, a select
  * for more — holding `answer` when the person has already given one.
  */
-function inputElement(question: HitlQuestion, answer?: HitlAnswer): unknown {
+function inputElement(
+  question: HitlQuestion,
+  answer?: HitlAnswer
+): Record<string, unknown> {
   const picked = (value: string) => answer?.optionIds?.includes(value) ?? false;
   switch (question.kind) {
     case "text":
@@ -668,7 +688,7 @@ function textInput(
   label: string,
   optional: boolean,
   initial?: string
-): unknown {
+): InputBlock {
   return {
     type: "input",
     block_id: blockId,
@@ -684,7 +704,7 @@ function textInput(
 }
 
 /** The agent's words above the first question, where the message had to cut them. */
-function preambleBlocks(request: HitlRequest): unknown[] {
+function preambleBlocks(request: HitlRequest): SectionBlock[] {
   return request.prompt && promptCut(request)
     ? sections(toMrkdwn(request.prompt), FORM_TEXT, CUT_FORM)
     : [];
@@ -703,7 +723,9 @@ function inputLabel(question: HitlQuestion): string {
 }
 
 /** What to do about the options a select has no room for, when there are any. */
-function optionsHint(question: HitlQuestion): { hint?: unknown } {
+function optionsHint(question: HitlQuestion): {
+  hint?: ReturnType<typeof plain>;
+} {
   if (question.kind !== "choice") return {};
   const { length } = question.options;
   return length > FORM_OPTIONS
@@ -724,8 +746,8 @@ function questionBlocks(
   question: HitlQuestion,
   index: number,
   answer?: HitlAnswer
-): unknown[] {
-  const blocks: unknown[] = [
+): ViewBlock[] {
+  const blocks: ViewBlock[] = [
     ...splitMrkdwn(
       questionMrkdwn(question, listsOptions(question), FORM_TEXT)
     ).map(section),
@@ -766,6 +788,45 @@ function sizeOf(blocks: unknown[]): Size {
   };
 }
 
+/** Keep oversized values in the stored draft so they can still be sent. */
+function fitSavedAnswers(blocks: ViewBlock[]): ViewBlock[] {
+  if (sizeOf(blocks).bytes <= VIEW_BYTES) return blocks;
+
+  const fitted = blocks.map((block): ViewBlock => {
+    if (block.type !== "input") return block;
+    const {
+      initial_value: text,
+      initial_option: pick,
+      initial_options: picks,
+      ...element
+    } = block.element;
+    if (text === undefined && pick === undefined && picks === undefined) {
+      return block;
+    }
+    const keep = "Leave this field blank to keep its saved answer.";
+    return {
+      ...block,
+      block_id: `${block.block_id}:saved`,
+      optional: true,
+      hint: plain([block.hint?.text, keep].filter(Boolean).join(" ")),
+      element
+    };
+  });
+
+  let bytes = sizeOf(fitted).bytes;
+  for (const [index, original] of blocks.entries()) {
+    const fallback = fitted[index]!;
+    if (fallback === original) continue;
+    const restoredBytes =
+      bytes + sizeOf([original]).bytes - sizeOf([fallback]).bytes;
+    if (restoredBytes <= VIEW_BYTES) {
+      fitted[index] = original;
+      bytes = restoredBytes;
+    }
+  }
+  return fitted;
+}
+
 function sum(a: Size, b: Size): Size {
   return { blocks: a.blocks + b.blocks, bytes: a.bytes + b.bytes };
 }
@@ -778,11 +839,15 @@ function sum(a: Size, b: Size): Size {
  * person's answers between pages until they send them all at once (see
  * `saveHitlDraft` in `@dynamicagents/gates-core/storage`).
  */
-export function formPages(request: HitlRequest): number[][] {
+export function formPages(
+  request: HitlRequest,
+  layoutVersion: 1 | 2 = 2
+): number[][] {
   const sizes = request.questions.map((q, i) => sizeOf(questionBlocks(q, i)));
   const preamble = sizeOf(preambleBlocks(request));
+  const budget = layoutVersion === 2 ? VIEW_BYTES - DRAFT_BYTES : VIEW_BYTES;
   const fits = (size: Size, blocks: number) =>
-    size.blocks <= blocks && size.bytes <= VIEW_BYTES;
+    size.blocks <= blocks && size.bytes <= budget;
   if (fits(sizes.reduce(sum, preamble), VIEW_BLOCKS)) {
     return [request.questions.map((_, i) => i)];
   }
@@ -802,11 +867,13 @@ export function formPages(request: HitlRequest): number[][] {
   return pages;
 }
 
-function backBlock(requestId: string, page: number): unknown {
+function backBlock(requestId: string, page: number): ViewBlock {
   return {
     type: "actions",
     block_id: "hitl-back",
-    elements: [button("← Back", BACK_ACTION, { r: requestId, p: page })]
+    elements: [
+      button("← Back", BACK_ACTION, { ...requestReference(requestId), p: page })
+    ]
   };
 }
 
@@ -818,12 +885,17 @@ function backBlock(requestId: string, page: number): unknown {
 export function formView(
   request: HitlRequest,
   page = 0,
-  answers: Record<string, HitlAnswer> = {}
+  answers: Record<string, HitlAnswer> = {},
+  layoutVersion: 1 | 2 = 2
 ): Record<string, unknown> {
-  const pages = formPages(request);
+  const pages = formPages(request, layoutVersion);
   const at = Math.min(Math.max(page, 0), pages.length - 1);
-  const meta: ViewMeta = { r: request.requestId, p: at };
-  const blocks = [
+  const meta: ViewMeta = {
+    ...requestReference(request.requestId),
+    p: at,
+    ...(layoutVersion === 2 ? { v: layoutVersion } : {})
+  };
+  const blocks = fitSavedAnswers([
     // The message holds the agent's words — unless they ran past it.
     ...(at === 0 ? preambleBlocks(request) : []),
     ...pages[at]!.flatMap((i) => {
@@ -834,7 +906,7 @@ export function formView(
       return questionBlocks(question, i, answer);
     }),
     ...(at > 0 ? [backBlock(request.requestId, at - 1)] : [])
-  ];
+  ]);
   return {
     type: "modal",
     callback_id: FORM_CALLBACK_ID,

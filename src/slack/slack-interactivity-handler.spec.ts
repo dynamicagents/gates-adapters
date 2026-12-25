@@ -6,11 +6,12 @@ import {
   MAX_MESSAGE_TEXT_BYTES
 } from "@dynamicagents/g2a-protocol";
 import { registerAgent } from "@dynamicagents/gates-core/agents";
-import { getHitlForm } from "@dynamicagents/gates-core/hitl";
+import { getHitlForm, saveHitlDraft } from "@dynamicagents/gates-core/hitl";
 import { saveChannelNames } from "@dynamicagents/gates-core/storage";
 import { turnAuthorId } from "@dynamicagents/gates-core/turns";
 import {
   accepts,
+  adapter,
   agentEndpoint,
   approvalForm,
   cancelHitlFormsByToken,
@@ -46,7 +47,8 @@ import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
 import { slackHeaders } from "../../test/helpers/slack.js";
 import {
   blocksText,
-  messageViolations
+  messageViolations,
+  viewViolations
 } from "../../test/helpers/slack-limits.js";
 
 useStorageReset();
@@ -709,7 +711,7 @@ describe("a form of one question", () => {
       const view = captured.views![0]!;
       expect(view).toMatchObject({
         callback_id: FORM_CALLBACK_ID,
-        private_metadata: JSON.stringify({ r: "req-one", p: 0 })
+        private_metadata: JSON.stringify({ r: "req-one", p: 0, v: 2 })
       });
       // The question, and the inputs it is answered with, are in what opened.
       expect(blocksText(view.blocks)).toContain(asks);
@@ -759,6 +761,49 @@ describe("a form of one question", () => {
     expect(turnBody(partsText(resume.parts))).toBe("Later");
     expect((await getHitlForm("req-one"))?.status).toBe("answered");
     expect(isAnswered(captured.slackUpdates.at(-1))).toBe(true);
+  });
+
+  it("round-trips an oversized request id through the posted button and modal", async () => {
+    const requestId = "界".repeat(2_100);
+    const request = { ...rollout(), requestId };
+    await seedParkedRequest(requestId, "", request);
+    const captured = emptyCapture();
+    stub(captured);
+
+    await adapter().askHuman(
+      { channelId: "C1", replyThreadId: "1700.1" },
+      {
+        requestId,
+        request,
+        author: { displayName: "Agent", iconUrl: null },
+        startedBy: "U1"
+      }
+    );
+    const blocks = blocksOf(captured.slackReplies[0]);
+    expect(messageViolations(blocks)).toEqual([]);
+    const [button] = (
+      blocks.find(
+        (block) => (block as { type?: string }).type === "actions"
+      ) as {
+        elements: { action_id: string; value: string }[];
+      }
+    ).elements;
+    const action = answerAction(request);
+    await send({ ...action, actions: [{ ...button, type: "button" }] });
+    const view = captured.views[0]!;
+    expect(viewViolations(view)).toEqual([]);
+
+    const submitted = pickSubmission(requestId, "reject");
+    await send({
+      ...submitted,
+      view: { ...submitted.view, private_metadata: view.private_metadata }
+    });
+    expect(
+      captured.resumeMessages[0]?.parts.map(dataOf).find(Boolean)
+    ).toMatchObject({
+      requestId,
+      answers: { q1: { optionIds: ["later"] } }
+    });
   });
 });
 
@@ -819,7 +864,7 @@ describe("a form of several questions", () => {
     expect(captured.views).toHaveLength(1);
     expect(captured.views![0]).toMatchObject({
       callback_id: FORM_CALLBACK_ID,
-      private_metadata: JSON.stringify({ r: "req-form", p: 0 })
+      private_metadata: JSON.stringify({ r: "req-form", p: 0, v: 2 })
     });
   });
 
@@ -926,7 +971,7 @@ describe("a form too long for one modal", () => {
       view: {
         id: "V1",
         callback_id: FORM_CALLBACK_ID,
-        private_metadata: JSON.stringify({ r: "req-paged", p: page }),
+        private_metadata: JSON.stringify({ r: "req-paged", p: page, v: 2 }),
         state: { values }
       }
     };
@@ -959,7 +1004,7 @@ describe("a form too long for one modal", () => {
         id: "V1",
         hash: "h-1",
         callback_id: FORM_CALLBACK_ID,
-        private_metadata: JSON.stringify({ r: "req-paged", p: from }),
+        private_metadata: JSON.stringify({ r: "req-paged", p: from, v: 2 }),
         state: { values }
       },
       actions: [
@@ -1004,7 +1049,7 @@ describe("a form too long for one modal", () => {
       };
       expect(body.response_action).toBe("update");
       expect(body.view).toMatchObject({
-        private_metadata: JSON.stringify({ r: "req-paged", p: p + 1 })
+        private_metadata: JSON.stringify({ r: "req-paged", p: p + 1, v: 2 })
       });
       expect(captured.resumeMessages).toEqual([]);
     }
@@ -1056,12 +1101,84 @@ describe("a form too long for one modal", () => {
     expect(
       captured.views!.map((v) => JSON.parse(v.private_metadata as string))
     ).toEqual([
-      { r: "req-paged", p: 1 },
-      { r: "req-paged", p: 0 }
+      { r: "req-paged", p: 1, v: 2 },
+      { r: "req-paged", p: 0, v: 2 }
     ]);
     expect(
       held(captured.views![1]!)[`q${pages[0]![0]}:choice`]
     ).toBeUndefined();
+  });
+
+  it("restores a large saved answer in both Back navigation and a reopened modal", async () => {
+    const request: HitlRequestData = {
+      ...form,
+      questions: Array.from({ length: 8 }, (_, i) => ({
+        kind: "text",
+        id: `q${i}`,
+        prompt: `Question ${i}? ${"長い説明。".repeat(3_800)}`
+      }))
+    };
+    const text = '"'.repeat(47_800);
+    await seedParkedRequest(request.requestId, "", request);
+    await saveHitlDraft(request.requestId, "U1", {
+      page: 1,
+      layoutVersion: 2,
+      answers: { q0: { text } }
+    });
+    const captured = emptyCapture();
+    stub(captured);
+    await send(openForm());
+    await send(back(1, {}));
+    await send(openForm());
+
+    const backed = captured.viewUpdates![0]!.view;
+    const reopened = captured.views[1]!;
+    for (const view of [backed, reopened]) {
+      expect(viewViolations(view)).toEqual([]);
+      expect(held(view)["q0:text"]).toBe(text);
+    }
+  });
+
+  it("keeps a legacy draft's page and sends typed text too large to prefill", async () => {
+    const request: HitlRequestData = {
+      type: HITL_REQUEST_TYPE,
+      requestId: "legacy-draft",
+      questions: [{ id: "q1", kind: "text", prompt: "What should I know?" }]
+    };
+    const text = '"'.repeat(128_000);
+    await seedParkedRequest(request.requestId, "", request);
+    await saveHitlDraft(request.requestId, "U1", {
+      page: 0,
+      answers: { q1: { text } }
+    });
+    const captured = emptyCapture();
+    stub(captured);
+    await send({
+      ...openForm(),
+      actions: [
+        {
+          action_id: OPEN_ACTION,
+          type: "button",
+          value: JSON.stringify({ r: request.requestId })
+        }
+      ]
+    });
+    const view = captured.views[0]!;
+    expect(viewViolations(view)).toEqual([]);
+    expect(view.private_metadata).toBe(
+      JSON.stringify({ r: request.requestId, p: 0 })
+    );
+
+    const submitted = submission(request.requestId, {
+      "q0:text:saved": { value: { type: "plain_text_input", value: null } }
+    });
+    await send(submitted);
+    expect(
+      captured.resumeMessages[0]?.parts.map(dataOf).find(Boolean)
+    ).toMatchObject({
+      requestId: request.requestId,
+      answers: { q1: { text } }
+    });
   });
 
   it("keeps a page open on a question left unanswered, and moves on from nothing", async () => {

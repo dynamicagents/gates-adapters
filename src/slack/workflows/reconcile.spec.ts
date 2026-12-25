@@ -1,7 +1,13 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import type { WorkflowStep } from "cloudflare:workers";
 import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
-import { checkTeam, syncChannels, syncUsers } from "./reconcile.js";
+import {
+  checkTeam,
+  ReconcileWorkflow,
+  syncChannels,
+  syncUsers
+} from "./reconcile.js";
 import { getSlackUserName, saveSlackUserNames } from "../users.js";
 import {
   getChannelName,
@@ -13,6 +19,50 @@ import { _resetBotInfoCacheForTest } from "../wrappers/slack.js";
 useStorageReset();
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("ReconcileWorkflow", () => {
+  it.each([TEAM_ID, "T0000000000"])(
+    "checks the configured workspace for a legacy payload and token workspace %s",
+    async (liveTeamId) => {
+      _resetBotInfoCacheForTest();
+      const called: string[] = [];
+      stubSlack((method) => {
+        called.push(method);
+        switch (method) {
+          case "auth.test":
+            return { ok: true, user_id: "UBOT", team_id: liveTeamId };
+          case "conversations.list":
+            return { ok: true, channels: [{ id: "C1", name: "general" }] };
+          case "users.list":
+            return { ok: true, members: [{ id: "U1", name: "one" }] };
+        }
+        throw new Error(`Unexpected Slack method ${method}`);
+      });
+      const steps = {
+        do: async <T>(_name: string, callback: () => Promise<T>) => callback()
+      } as WorkflowStep;
+      const result = await ReconcileWorkflow.prototype.run(
+        {
+          payload: {},
+          timestamp: new Date(),
+          instanceId: "legacy-reconcile",
+          workflowName: "reconcile-workflow"
+        },
+        steps
+      );
+      const expectedRows = liveTeamId === TEAM_ID ? 1 : 0;
+      expect(result).toEqual({
+        channelsUpserted: expectedRows,
+        usersUpserted: expectedRows
+      });
+      expect(called).toEqual(
+        liveTeamId === TEAM_ID
+          ? ["auth.test", "conversations.list", "users.list"]
+          : ["auth.test"]
+      );
+    }
+  );
+});
 
 // ---------------------------------------------------------------------------
 // checkTeam

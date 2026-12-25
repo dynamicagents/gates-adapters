@@ -15,6 +15,7 @@ import {
   answersFit,
   answersText,
   getHitlForm,
+  getHitlFormByPlatformRef,
   hitlDraftOf,
   type HitlFormRow,
   type HitlRequest,
@@ -28,6 +29,8 @@ import {
   formAnswers,
   readControl,
   readViewMeta,
+  requestOf,
+  restoreSavedInputs,
   tooLongError
 } from "./hitl/answer.js";
 import {
@@ -141,7 +144,7 @@ async function handleBlockActions(
   for (const action of payload.actions) {
     const control = readControl(action);
     if (!control) continue;
-    const row = await getHitlForm(control.requestId);
+    const row = await findPrompt(control);
     if (!row) continue;
 
     if (row.status !== "awaiting") {
@@ -158,18 +161,27 @@ async function handleBlockActions(
     // The Answer button opens where this person left a paged form, with what
     // they had entered.
     const draft = hitlDraftOf(row, payload.userId);
+    const layoutVersion = draft && draft.layoutVersion !== 2 ? 1 : 2;
     try {
       await openView(
         payload.triggerId,
-        formView(row.requestJson, draft?.page, draft?.answers)
+        formView(row.requestJson, draft?.page, draft?.answers, layoutVersion)
       );
     } catch (err) {
       console.error("[hitl] failed to open the form", {
-        requestId: control.requestId,
+        requestId: row.requestId,
         ...slackErrorFields(err)
       });
     }
   }
+}
+
+function findPrompt(
+  control: ReturnType<typeof requestOf>
+): Promise<HitlFormRow | null> {
+  return control.requestId !== undefined
+    ? getHitlForm(control.requestId)
+    : getHitlFormByPlatformRef(control.platformRef);
 }
 
 /** The ids of the questions at `positions`. */
@@ -209,20 +221,28 @@ async function goBack(
       ? view.private_metadata
       : undefined
   );
-  const onPage = idsAt(request, formPages(request)[leaving?.p ?? -1] ?? []);
+  const layoutVersion = leaving?.v ?? 1;
+  const onPage = idsAt(
+    request,
+    formPages(request, layoutVersion)[leaving?.p ?? -1] ?? []
+  );
+  const kept = hitlDraftOf(row, payload.userId)?.answers ?? {};
   const answers = {
-    ...answersFor(
-      hitlDraftOf(row, payload.userId)?.answers ?? {},
-      onPage,
-      false
-    ),
-    ...enteredAnswers(request, payload.values ?? [])
+    ...answersFor(kept, onPage, false),
+    ...enteredAnswers(
+      request,
+      restoreSavedInputs(request, payload.values ?? [], kept)
+    )
   };
-  await saveHitlDraft(row.requestId, payload.userId, { page, answers });
+  await saveHitlDraft(row.requestId, payload.userId, {
+    page,
+    answers,
+    layoutVersion
+  });
   try {
     await updateView(
       view.id,
-      formView(request, page, answers),
+      formView(request, page, answers, layoutVersion),
       typeof view.hash === "string" ? view.hash : undefined
     );
   } catch (err) {
@@ -249,7 +269,7 @@ async function submitForm(
   // An empty 200 tells Slack to close the modal.
   const close = () => new Response(null, { status: 200 });
   const meta = readViewMeta(payload.privateMetadata);
-  const row = meta ? await getHitlForm(meta.r) : null;
+  const row = meta ? await findPrompt(requestOf(meta)) : null;
   if (!meta || !row) return close();
   const userId = payload.userId;
   if (row.status !== "awaiting") {
@@ -257,15 +277,16 @@ async function submitForm(
     return close();
   }
   const request = row.requestJson;
-  const values = payload.values ?? [];
+  const kept = hitlDraftOf(row, userId)?.answers ?? {};
+  const values = restoreSavedInputs(request, payload.values ?? [], kept);
   const refuse = (errors: Record<string, string>) =>
     Response.json({ response_action: "errors", errors });
 
-  const pages = formPages(request);
+  const layoutVersion = meta.v ?? 1;
+  const pages = formPages(request, layoutVersion);
   const page = pages[meta.p];
   if (!page) return close();
   const onPage = idsAt(request, page);
-  const kept = hitlDraftOf(row, userId)?.answers ?? {};
   const blank = blankErrors(values);
   if (blank) return refuse(blank);
   const entered = formAnswers(request, values);
@@ -298,7 +319,13 @@ async function submitForm(
     ctx.waitUntil(answerHitl(row.requestId, { author, answers: all }));
     return close();
   }
-  if (!(await saveHitlDraft(row.requestId, userId, { page: next, answers }))) {
+  if (
+    !(await saveHitlDraft(row.requestId, userId, {
+      page: next,
+      answers,
+      layoutVersion
+    }))
+  ) {
     ctx.waitUntil(
       getHitlForm(row.requestId).then((now) => now && tellClosed(now, userId))
     );
@@ -306,7 +333,7 @@ async function submitForm(
   }
   return Response.json({
     response_action: "update",
-    view: formView(request, next, answers)
+    view: formView(request, next, answers, layoutVersion)
   });
 }
 
