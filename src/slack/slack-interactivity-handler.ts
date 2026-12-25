@@ -21,11 +21,16 @@ import {
   type HitlSubmission,
   saveHitlDraft
 } from "@dynamicagents/gates-core/hitl";
-import { formPages, formView, FORM_CALLBACK_ID } from "./hitl/render.js";
+import {
+  formView,
+  formViewForLayout,
+  planForm,
+  FORM_CALLBACK_ID
+} from "./hitl/render.js";
 import {
   blankErrors,
-  enteredAnswers,
   formAnswers,
+  modalEntries,
   readControl,
   readViewMeta,
   requestOf,
@@ -214,17 +219,15 @@ async function goBack(
       : undefined
   );
   const layoutVersion = leaving?.v ?? 1;
-  const onPage = idsAt(
-    request,
-    formPages(request, layoutVersion)[leaving?.p ?? -1] ?? []
-  );
+  const layout = planForm(request, layoutVersion);
+  const onPage = idsAt(request, layout.pages[leaving?.p ?? -1] ?? []);
   const kept = draft?.answers ?? {};
+  const entries = modalEntries(
+    restoreSavedInputs(request, payload.values ?? [], kept)
+  );
   const answers = {
     ...answersFor(kept, onPage, false),
-    ...enteredAnswers(
-      request,
-      restoreSavedInputs(request, payload.values ?? [], kept)
-    )
+    ...formAnswers(request, entries, true)
   };
   await saveHitlDraft(row.requestId, payload.userId, {
     page,
@@ -234,7 +237,7 @@ async function goBack(
   try {
     await updateView(
       view.id,
-      formView(request, page, answers, layoutVersion),
+      formViewForLayout(request, layout, page, answers),
       typeof view.hash === "string" ? view.hash : undefined
     );
   } catch (err) {
@@ -270,18 +273,21 @@ async function submitForm(
   }
   const request = row.request;
   const kept = row.draft?.answers ?? {};
-  const values = restoreSavedInputs(request, payload.values ?? [], kept);
+  const entries = modalEntries(
+    restoreSavedInputs(request, payload.values ?? [], kept)
+  );
   const refuse = (errors: Record<string, string>) =>
     Response.json({ response_action: "errors", errors });
 
   const layoutVersion = meta.v ?? 1;
-  const pages = formPages(request, layoutVersion);
+  const layout = planForm(request, layoutVersion);
+  const { pages } = layout;
   const page = pages[meta.p];
   if (!page) return close();
   const onPage = idsAt(request, page);
-  const blank = blankErrors(values);
+  const blank = blankErrors(entries);
   if (blank) return refuse(blank);
-  const entered = formAnswers(request, values);
+  const entered = formAnswers(request, entries);
   if (!entered) {
     // `blankErrors` let it through, so the modal and the stored form disagree,
     // which a person cannot fix.
@@ -296,7 +302,7 @@ async function submitForm(
   const soFar = { ...answersFor(kept, earlier, true), ...entered };
   const author = await authorOf(userId);
   if (!(await answersFit(row, { author, answers: soFar }))) {
-    return refuse(tooLongError(values));
+    return refuse(tooLongError(entries));
   }
   const answers = { ...answersFor(kept, onPage, false), ...entered };
   const unanswered = (p: number[]) =>
@@ -327,7 +333,7 @@ async function submitForm(
   }
   return Response.json({
     response_action: "update",
-    view: formView(request, next, answers, layoutVersion)
+    view: formViewForLayout(request, layout, next, answers)
   });
 }
 

@@ -128,7 +128,9 @@ export function restoreSavedInputs(
 }
 
 /** Each question's state in a submitted modal, by the question's position. */
-function entries(values: readonly SlackViewStateValue[]): Map<number, Entry> {
+export function modalEntries(
+  values: readonly SlackViewStateValue[]
+): Map<number, Entry> {
   const out = new Map<number, Entry>();
   for (const value of values) {
     const match = /^q(\d+):([a-z]+\+?)(?::saved)?$/.exec(value.blockId);
@@ -163,10 +165,10 @@ function entries(values: readonly SlackViewStateValue[]): Map<number, Entry> {
  * words that are only whitespace are caught here.
  */
 export function blankErrors(
-  values: readonly SlackViewStateValue[]
+  entries: ReadonlyMap<number, Entry>
 ): Record<string, string> | undefined {
   const errors: [string, string][] = [];
-  for (const entry of entries(values).values()) {
+  for (const entry of entries.values()) {
     const where = entry.blockId ?? entry.textBlockId;
     if (!where || entry.picks.length > 0 || entry.text) continue;
     errors.push([
@@ -186,9 +188,9 @@ export function blankErrors(
  * typed on it, or under its first input when nothing was typed.
  */
 export function tooLongError(
-  values: readonly SlackViewStateValue[]
+  entries: ReadonlyMap<number, Entry>
 ): Record<string, string> {
-  const page = [...entries(values).values()];
+  const page = [...entries.values()];
   const where =
     page.filter(({ text }) => text).at(-1)?.textBlockId ??
     page[0]?.blockId ??
@@ -225,38 +227,21 @@ function entryAnswer(
 }
 
 /**
- * What a modal's inputs hold so far, keyed by question id: each question given
- * a pick or words. Collected as entries, not assigned: an agent picks its
- * question ids, and assigning `__proto__` would set the object's prototype
- * rather than a key.
- */
-export function enteredAnswers(
-  request: HitlRequest,
-  values: readonly SlackViewStateValue[]
-): Record<string, HitlAnswer> {
-  const answers: [string, HitlAnswer][] = [];
-  for (const [index, entry] of entries(values)) {
-    const question = request.questions[index];
-    const answer = question && entryAnswer(question, entry);
-    if (question && answer) answers.push([question.id, answer]);
-  }
-  return Object.fromEntries(answers);
-}
-
-/**
- * The answers a submitted modal amounts to, keyed by question id — or `null`
- * when one it asked is unanswered, which {@link blankErrors} has already
- * refused on the request path.
+ * Answers keyed by question id. Back keeps partial entries, while Next and
+ * Send require an answer for each entry. Use entries to create the record so
+ * an agent's question id can safely be an object prototype key.
  */
 export function formAnswers(
   request: HitlRequest,
-  values: readonly SlackViewStateValue[]
+  entries: ReadonlyMap<number, Entry>,
+  allowPartial = false
 ): Record<string, HitlAnswer> | null {
-  const byIndex = entries(values);
-  if (byIndex.size === 0) return null;
-  for (const [index, entry] of byIndex) {
+  const answers: [string, HitlAnswer][] = [];
+  for (const [index, entry] of entries) {
     const question = request.questions[index];
-    if (!question || !entryAnswer(question, entry)) return null;
+    const answer = question && entryAnswer(question, entry);
+    if (question && answer) answers.push([question.id, answer]);
+    else if (!allowPartial) return null;
   }
-  return enteredAnswers(request, values);
+  return answers.length || allowPartial ? Object.fromEntries(answers) : null;
 }

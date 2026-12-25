@@ -9,7 +9,7 @@ import {
   answeredBlocks,
   clipMrkdwn,
   fallbackText,
-  formPages,
+  planForm,
   formView,
   requestBlocks,
   requestFallbackText,
@@ -18,7 +18,7 @@ import {
 } from "./render.js";
 import {
   blankErrors,
-  enteredAnswers,
+  modalEntries,
   formAnswers,
   readControl,
   readViewMeta,
@@ -806,13 +806,16 @@ describe("the form's modal", () => {
 
   it("reads what is entered so far, unanswered questions left out", () => {
     expect(
-      enteredAnswers(
+      formAnswers(
         request,
-        state(
-          ["q0:choice", { picks: [] }],
-          ["q0:other", { text: "" }],
-          ["q3:text", { text: "forms" }]
-        )
+        modalEntries(
+          state(
+            ["q0:choice", { picks: [] }],
+            ["q0:other", { text: "" }],
+            ["q3:text", { text: "forms" }]
+          )
+        ),
+        true
       )
     ).toEqual({ name: { text: "forms" } });
   });
@@ -829,8 +832,9 @@ describe("the form's modal", () => {
       ["q4:approval", { picks: ["approve"] }],
       ["q4:other", { text: "" }]
     );
-    expect(blankErrors(values)).toBeUndefined();
-    expect(formAnswers(request, values)).toEqual({
+    const entries = modalEntries(values);
+    expect(blankErrors(entries)).toBeUndefined();
+    expect(formAnswers(request, entries)).toEqual({
       db: { optionIds: ["pg"] },
       checks: { optionIds: ["lint", "test"], text: "and typecheck" },
       region: { text: "wherever is cheapest" },
@@ -842,11 +846,13 @@ describe("the form's modal", () => {
   it("refuses a question left without a pick or words, under that question", () => {
     expect(
       blankErrors(
-        state(
-          ["q0:choice", { picks: [] }],
-          ["q0:other", { text: "   " }],
-          ["q3:text", { text: "   " }],
-          ["q4:approval", { picks: [] }]
+        modalEntries(
+          state(
+            ["q0:choice", { picks: [] }],
+            ["q0:other", { text: "   " }],
+            ["q3:text", { text: "   " }],
+            ["q4:approval", { picks: [] }]
+          )
         )
       )
     ).toEqual({
@@ -872,7 +878,7 @@ describe("the form's modal", () => {
       state(["q0:choice", { picks: ["0"] }], ["q4:approval", { picks: [] }])
     ]
   ])("says answers are too long under %s", (_where, blockId, values) => {
-    expect(tooLongError(values)).toEqual({
+    expect(tooLongError(modalEntries(values))).toEqual({
       [blockId]: "These answers are too long to send — please shorten them."
     });
   });
@@ -884,7 +890,9 @@ describe("the form's modal", () => {
     ]);
     const answers = formAnswers(
       odd,
-      state(["q0:text", { text: "one" }], ["q1:text", { text: "two" }])
+      modalEntries(
+        state(["q0:text", { text: "one" }], ["q1:text", { text: "two" }])
+      )
     );
     expect(Object.keys(answers ?? {})).toEqual(["__proto__", "constructor"]);
     expect(JSON.parse(JSON.stringify(answers))).toEqual(
@@ -918,7 +926,7 @@ describe("a form too long for one modal", () => {
   const request = manyQuestions(40);
 
   it("is paged, every question whole on one page, in order", () => {
-    const pages = formPages(request);
+    const pages = planForm(request).pages;
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.flat()).toEqual(request.questions.map((_, i) => i));
     pages.forEach((_, p) => {
@@ -927,7 +935,7 @@ describe("a form too long for one modal", () => {
   });
 
   it("goes Next page by page, and is sent from its last", () => {
-    const pages = formPages(request);
+    const pages = planForm(request).pages;
     const views = pages.map((_, p) => formView(request, p));
     expect(views.map((v) => (v.title as { text: string }).text)).toEqual(
       pages.map((_, p) => `Your answer · ${p + 1} of ${pages.length}`)
@@ -947,7 +955,7 @@ describe("a form too long for one modal", () => {
   });
 
   it("offers Back on every page but the first", () => {
-    const pages = formPages(request);
+    const pages = planForm(request).pages;
     const backs = pages.map((_, p) =>
       (formView(request, p).blocks as { type: string }[]).some(
         (b) => b.type === "actions"
@@ -964,7 +972,7 @@ describe("a form too long for one modal", () => {
         prompt: `Question ${i}? ${"長い説明。".repeat(3_000)}`
       }))
     );
-    const pages = formPages(long);
+    const pages = planForm(long).pages;
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.flat()).toEqual(long.questions.map((_, i) => i));
     pages.forEach((_, p) => {
@@ -982,15 +990,15 @@ describe("a form too long for one modal", () => {
     );
     const answer = '"'.repeat(47_800);
     const view = formView(request, 0, { q0: { text: answer } });
-    expect(formPages(request)[0]!.length).toBeLessThan(
-      formPages(request, 1)[0]!.length
+    expect(planForm(request).pages[0]!.length).toBeLessThan(
+      planForm(request, 1).pages[0]!.length
     );
     expect(viewViolations(view)).toEqual([]);
     expect(inputsOf(view)[0]!.element.initial_value).toBe(answer);
   });
 
   it("keeps a form that fits on one page whole", () => {
-    expect(formPages(manyQuestions(20))).toEqual([
+    expect(planForm(manyQuestions(20)).pages).toEqual([
       Array.from({ length: 20 }, (_, i) => i)
     ]);
   });
@@ -1277,7 +1285,10 @@ describe("what a cut may not lose", () => {
           : [input!.element.initial_option]
       ).toEqual([last]);
       expect(
-        formAnswers(request, state([input!.block_id, { picks: ["249"] }]))
+        formAnswers(
+          request,
+          modalEntries(state([input!.block_id, { picks: ["249"] }]))
+        )
       ).toEqual({ q1: { optionIds: ["o249"] } });
       expect(input).not.toHaveProperty("hint");
     }
@@ -1333,7 +1344,7 @@ describe("what a cut may not lose", () => {
       ],
       endless
     );
-    const pages = formPages(request);
+    const pages = planForm(request).pages;
     expect(pages.flat()).toEqual([0, 1]);
     const views = pages.map((_, p) => formView(request, p));
     for (const view of views) expect(viewViolations(view)).toEqual([]);

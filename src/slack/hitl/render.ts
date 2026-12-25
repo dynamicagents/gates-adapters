@@ -25,7 +25,7 @@ import { requestReference, type RequestReference } from "./reference.js";
  * Each thing is said once, where it is answered. Every form — one question or
  * forty, a pick, an approval or words — is answered in a modal with an input per
  * question, opened from one "Answer" button and paged when one modal cannot hold
- * them all (see {@link formPages}). The message holds only what the agent said
+ * them all (see {@link planForm}). The message holds only what the agent said
  * around the questions, or their headings where it said nothing (see
  * {@link glance}); the modal holds the questions themselves, with their options,
  * their links and their controls.
@@ -831,29 +831,33 @@ function sum(a: Size, b: Size): Size {
   return { blocks: a.blocks + b.blocks, bytes: a.bytes + b.bytes };
 }
 
+interface FormLayout {
+  pages: number[][];
+  version: 1 | 2;
+  preamble: ViewBlock[];
+}
+
 /**
  * The form's pages, as the positions of the questions on each. One page when the
  * whole form fits a modal. Past that, each page holds as many questions as fit,
  * whole and in order — the agent's words on the first, when the message could
  * not hold them all, and room for Back on every one — and the gate keeps each
  * person's answers between pages until they send them all at once (see
- * `saveHitlDraft` in `@dynamicagents/gates-core/storage`).
+ * `saveHitlDraft` in `@dynamicagents/gates-core/hitl`).
  */
-export function formPages(
-  request: HitlRequest,
-  layoutVersion: 1 | 2 = 2
-): number[][] {
+export function planForm(request: HitlRequest, version: 1 | 2 = 2): FormLayout {
   const sizes = request.questions.map((q, i) => sizeOf(questionBlocks(q, i)));
-  const preamble = sizeOf(preambleBlocks(request));
-  const budget = layoutVersion === 2 ? VIEW_BYTES - DRAFT_BYTES : VIEW_BYTES;
+  const preamble = preambleBlocks(request);
+  const preambleSize = sizeOf(preamble);
+  const budget = version === 2 ? VIEW_BYTES - DRAFT_BYTES : VIEW_BYTES;
   const fits = (size: Size, blocks: number) =>
     size.blocks <= blocks && size.bytes <= budget;
-  if (fits(sizes.reduce(sum, preamble), VIEW_BLOCKS)) {
-    return [request.questions.map((_, i) => i)];
+  if (fits(sizes.reduce(sum, preambleSize), VIEW_BLOCKS)) {
+    return { pages: [request.questions.map((_, i) => i)], version, preamble };
   }
   const room = VIEW_BLOCKS - 1;
   const pages: number[][] = [[]];
-  let used = preamble;
+  let used = preambleSize;
   sizes.forEach((size, i) => {
     const page = pages[pages.length - 1]!;
     if (page.length > 0 && !fits(sum(used, size), room)) {
@@ -864,7 +868,7 @@ export function formPages(
       used = sum(used, size);
     }
   });
-  return pages;
+  return { pages, version, preamble };
 }
 
 function backBlock(requestId: string, page: number): ViewBlock {
@@ -888,16 +892,30 @@ export function formView(
   answers: Record<string, HitlAnswer> = {},
   layoutVersion: 1 | 2 = 2
 ): Record<string, unknown> {
-  const pages = formPages(request, layoutVersion);
+  return formViewForLayout(
+    request,
+    planForm(request, layoutVersion),
+    page,
+    answers
+  );
+}
+
+/** Render using the layout that chose the destination page. */
+export function formViewForLayout(
+  request: HitlRequest,
+  { pages, version, preamble }: FormLayout,
+  page: number,
+  answers: Record<string, HitlAnswer>
+): Record<string, unknown> {
   const at = Math.min(Math.max(page, 0), pages.length - 1);
   const meta: ViewMeta = {
     ...requestReference(request.requestId),
     p: at,
-    ...(layoutVersion === 2 ? { v: layoutVersion } : {})
+    ...(version === 2 ? { v: version } : {})
   };
   const blocks = fitSavedAnswers([
     // The message holds the agent's words — unless they ran past it.
-    ...(at === 0 ? preambleBlocks(request) : []),
+    ...(at === 0 ? preamble : []),
     ...pages[at]!.flatMap((i) => {
       const question = request.questions[i]!;
       const answer = Object.hasOwn(answers, question.id)

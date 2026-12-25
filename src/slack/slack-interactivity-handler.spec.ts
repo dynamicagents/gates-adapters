@@ -39,7 +39,7 @@ import { TEAM_ID } from "../../test/helpers/gate.js";
 import {
   BACK_ACTION,
   FORM_CALLBACK_ID,
-  formPages,
+  planForm,
   OPEN_ACTION,
   otherBlockId,
   requestBlocks
@@ -941,7 +941,7 @@ describe("a form too long for one modal", () => {
       ]
     }))
   };
-  const pages = formPages(form);
+  const { pages } = planForm(form);
 
   /** Each question at `positions` picked `pick`, as a modal's state holds it. */
   function picked(positions: readonly number[], pick: string | null = "0") {
