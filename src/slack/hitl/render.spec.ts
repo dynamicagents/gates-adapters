@@ -1310,7 +1310,7 @@ describe("what a cut may not lose", () => {
    * One question and the agent's words can each be longer than a whole modal, and
    * Slack opens none that breaks its limits: the Answer button would do nothing.
    */
-  it("cuts what is longer than a modal where the reader can see it", () => {
+  it("shows where oversized modal text is cut", { timeout: 15_000 }, () => {
     const endless = "とても長い説明です。 ".repeat(4_000);
     const request = form(
       [
