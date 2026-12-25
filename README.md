@@ -26,7 +26,7 @@ load the same module install the gate too:
 import { env } from "cloudflare:workers";
 import { createGate } from "@dynamicagents/gates-core/worker";
 import { slackAdapter } from "@dynamicagents/gates-adapters/slack";
-import { builtins } from "./builtins"; // optional: your built-in agents
+import { builtins } from "./builtins"; // Agents Admin and the Slack DM agent
 
 const gate = createGate<Env>({
   adapter: slackAdapter({ teamId: env.SLACK_TEAM_ID }),
@@ -115,13 +115,11 @@ export default {
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GateRegistry"] }]
   ```
 
-**Built-in agents are supplied by the deploying gate.** This package never
-imports `@dynamicagents/agents-core`, so it cannot host agents. A gate that has
-some passes a `GateBuiltins` (from `@dynamicagents/gates-core`) to `createGate` as
-`builtins`: who they are, the identity each is called as in a channel, their
-endpoint and in-process transport, the key their callbacks are signed with,
-and their own routes. Without `builtins`, a registry row of kind `local` is
-refused at dispatch. slack-gate's builtins module is a working example.
+**The deploying Worker hosts the built-in agents.** Pass a `GateBuiltins` from
+`@dynamicagents/gates-core` to `createGate`. Every gate declares Agents Admin
+with the name `admin`. The Slack deployment also declares its onboarding
+agent for DMs. The built-ins module supplies their channel identities, endpoint,
+in-process transport, callback key, and routes. slack-gate has a working example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
 `slackAdapter`, the names of users, the Slack text helpers, and the

@@ -61,7 +61,7 @@ describe("a gate on the Slack adapter", () => {
         ? new Response("icon")
         : null
     );
-    const gate = installSlackGate({ builtins: fakeBuiltins({ routes }) });
+    const gate = installSlackGate(fakeBuiltins({ routes }));
     const res = await gate.fetch(
       new Request("https://gw.example.com/icons/admin/0123456789abcdef.png"),
       env,
@@ -70,9 +70,12 @@ describe("a gate on the Slack adapter", () => {
     expect(await res.text()).toBe("icon");
   });
 
-  it("installs no built-ins when given none", () => {
-    installSlackGate({ builtins: null });
-    expect(gateBuiltins()).toBeUndefined();
+  it("installs Agents Admin and onboarding for the Slack test gate", () => {
+    installSlackGate();
+    expect(gateBuiltins().agents.map(({ name }) => name)).toEqual([
+      "admin",
+      "onboarding"
+    ]);
   });
 
   // A name in place of the id would match no channel, silently.
@@ -92,6 +95,7 @@ describe("a gate on the Slack adapter", () => {
     expect(() =>
       createGate({
         adapter: slackAdapter({ teamId: TEAM_ID }),
+        builtins: fakeBuiltins(),
         options: {
           ...SLACK_GATE_OPTIONS,
           adminChannelId: adminChannelId as string
@@ -107,6 +111,7 @@ describe("a gate on the Slack adapter", () => {
       __resetGateForTests();
       createGate({
         adapter: slackAdapter({ teamId: TEAM_ID }),
+        builtins: fakeBuiltins(),
         options: { ...SLACK_GATE_OPTIONS, adminChannelId }
       });
       expect(gateOptions().adminChannelId).toBe(adminChannelId);
