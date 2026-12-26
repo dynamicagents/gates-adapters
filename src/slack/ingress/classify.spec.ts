@@ -1,8 +1,8 @@
 import { parseSlackWebhookBody } from "@chat-adapter/slack/webhook";
 import { describe, expect, it } from "vitest";
 import { classifyEvent } from "./classify.js";
-import { TEAM_ID } from "../../test/helpers/gate.js";
-import { STOP_REACTION } from "./stop-reaction.js";
+import { TEAM_ID } from "../../../test/helpers/gate.js";
+import { STOP_REACTION } from "../util/stop-reaction.js";
 import type { Classification } from "./types.js";
 
 /** What the gate makes of a delivery, through the SDK's own parser. */

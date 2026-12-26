@@ -8,7 +8,7 @@ import {
   syncChannels,
   syncUsers
 } from "./reconcile.js";
-import { getSlackUserName, saveSlackUserNames } from "../users.js";
+import { getSlackUserName, saveSlackUserNames } from "../storage/users.js";
 import {
   getChannelName,
   saveChannelNames

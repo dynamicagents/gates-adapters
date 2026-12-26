@@ -1,9 +1,9 @@
 import type { SlackWebhookPayload } from "@chat-adapter/slack/webhook";
-import { STOP_REACTION } from "./stop-reaction.js";
+import { STOP_REACTION } from "../util/stop-reaction.js";
 import type { Classification } from "./types.js";
-import { isRecord, str } from "./util/json.js";
-import { pickDisplayName } from "./util/slack-text.js";
-import { normalizeWhitespace } from "./util/text-diff.js";
+import { isRecord, str } from "../util/json.js";
+import { pickDisplayName } from "../util/slack-text.js";
+import { normalizeWhitespace } from "../util/text-diff.js";
 
 type SlackRecord = Record<string, unknown>;
 

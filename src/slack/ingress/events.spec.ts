@@ -5,14 +5,14 @@ import {
   registrySql,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
-import { testEnv as env } from "../../test/helpers/env.js";
-import { TEAM_ID } from "../../test/helpers/gate.js";
-import { slackHeaders } from "../../test/helpers/slack.js";
-import { trigger as post } from "../../test/helpers/slack-events.js";
-import { getSlackUserName } from "./users.js";
-import { STOP_REACTION } from "./stop-reaction.js";
-import { _resetBotInfoCacheForTest } from "./wrappers/slack.js";
-import { stubSlack } from "../../test/helpers/slack-stub.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
+import { TEAM_ID } from "../../../test/helpers/gate.js";
+import { slackHeaders } from "../../../test/helpers/slack.js";
+import { trigger as post } from "../../../test/helpers/slack-events.js";
+import { getSlackUserName } from "../storage/users.js";
+import { STOP_REACTION } from "../util/stop-reaction.js";
+import { _resetBotInfoCacheForTest } from "../wrappers/slack.js";
+import { stubSlack } from "../../../test/helpers/slack-stub.js";
 
 useStorageReset();
 

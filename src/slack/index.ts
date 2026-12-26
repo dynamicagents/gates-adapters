@@ -18,7 +18,7 @@ export {
   getSlackUserName,
   saveSlackUserNames,
   type SlackUserName
-} from "./users.js";
+} from "./storage/users.js";
 
 // Slack text: what a built-in that writes to Slack defangs with.
 export {

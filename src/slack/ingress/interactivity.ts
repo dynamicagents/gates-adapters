@@ -7,7 +7,7 @@ import type {
   SlackBlockActionsPayload,
   SlackViewSubmissionPayload
 } from "@chat-adapter/slack/webhook";
-import { slackEnv } from "./env.js";
+import { slackEnv } from "../env.js";
 import { isOtherTeam } from "./classify.js";
 import type { HitlAnswer } from "@dynamicagents/g2a-protocol";
 import {
@@ -26,7 +26,7 @@ import {
   formViewForLayout,
   planForm,
   FORM_CALLBACK_ID
-} from "./hitl/render.js";
+} from "../hitl/render.js";
 import {
   blankErrors,
   formAnswers,
@@ -36,14 +36,14 @@ import {
   requestOf,
   restoreSavedInputs,
   tooLongError
-} from "./hitl/answer.js";
+} from "../hitl/answer.js";
 import {
   postEphemeral,
   openView,
   updateView,
   slackErrorFields
-} from "./wrappers/slack.js";
-import { isRecord } from "./util/json.js";
+} from "../wrappers/slack.js";
+import { isRecord } from "../util/json.js";
 import { authorOf } from "./turn.js";
 
 const OK = () => new Response("ok", { status: 200 });

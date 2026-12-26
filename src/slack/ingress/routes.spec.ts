@@ -8,14 +8,14 @@ import {
   gateOptions,
   useStorageReset
 } from "@dynamicagents/gates-core/testing";
-import { testEnv as env } from "../../test/helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import {
   SLACK_GATE_OPTIONS,
   TEAM_ID,
   fakeBuiltins,
   installSlackGate
-} from "../../test/helpers/gate.js";
-import { slackAdapter } from "./adapter.js";
+} from "../../../test/helpers/gate.js";
+import { slackAdapter } from "../adapter.js";
 
 useStorageReset();
 

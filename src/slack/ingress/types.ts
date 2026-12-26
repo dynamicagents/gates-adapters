@@ -1,4 +1,4 @@
-import type { SlackUserName } from "./users.js";
+import type { SlackUserName } from "../storage/users.js";
 
 // ---------------------------------------------------------------------------
 // What the classifier read from an event, in Slack's own terms

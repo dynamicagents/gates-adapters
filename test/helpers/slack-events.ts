@@ -1,5 +1,5 @@
-import { STOP_REACTION } from "../../src/slack/stop-reaction.js";
-import { handleSlackEvent } from "../../src/slack/slack-webhook-handler.js";
+import { STOP_REACTION } from "../../src/slack/util/stop-reaction.js";
+import { handleSlackEvent } from "../../src/slack/ingress/events.js";
 import { TEAM_ID } from "./gate.js";
 import { slackHeaders } from "./slack.js";
 

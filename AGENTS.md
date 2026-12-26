@@ -58,16 +58,16 @@ The adapter is `slackAdapter`, in [`src/slack/adapter.ts`](src/slack/adapter.ts)
 which a deploying gate passes to core's `createGate`. The rest of `src/slack/` is the
 Slack side of the gate:
 
-| area          | where                                                                                                                                    |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| routes        | [`routes.ts`](src/slack/routes.ts)                                                                                                       |
-| ingress       | [`slack-webhook-handler.ts`](src/slack/slack-webhook-handler.ts), [`classify.ts`](src/slack/classify.ts), [`turn.ts`](src/slack/turn.ts) |
-| interactivity | [`slack-interactivity-handler.ts`](src/slack/slack-interactivity-handler.ts), `hitl/answer.ts`                                           |
-| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                               |
-| names         | [`users.ts`](src/slack/users.ts), over core's `saveAdapterValues`                                                                        |
-| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                      |
-| the 🛑        | [`stop-reaction.ts`](src/slack/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                           |
-| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                    |
+| area          | where                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| routes        | [`ingress/routes.ts`](src/slack/ingress/routes.ts)                                                                                                         |
+| ingress       | [`ingress/events.ts`](src/slack/ingress/events.ts), [`ingress/classify.ts`](src/slack/ingress/classify.ts), [`ingress/turn.ts`](src/slack/ingress/turn.ts) |
+| interactivity | [`ingress/interactivity.ts`](src/slack/ingress/interactivity.ts), `hitl/answer.ts`                                                                         |
+| render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                                                 |
+| names         | [`storage/users.ts`](src/slack/storage/users.ts), over core's `saveAdapterValues`                                                                          |
+| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                                        |
+| the 🛑        | [`util/stop-reaction.ts`](src/slack/util/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                                   |
+| bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                                      |
 
 **The admin channel is an id the deploying gate configures.** The adapter's
 `checkOptions` refuses a value that is not a Slack channel id, and that is all this
@@ -80,7 +80,7 @@ names another is refused (`isOtherTeam`), and reconcile saves no names when the 
 token is another's. Never learn it from a request.
 
 **One rule for a message, wherever it was posted.** `classifyEvent`
-([`src/slack/classify.ts`](src/slack/classify.ts)) reads a mention, a channel's
+([`src/slack/ingress/classify.ts`](src/slack/ingress/classify.ts)) reads a mention, a channel's
 message, a direct one and their edits from the event Slack sent, by the same rules. A
 bot's message never wakes an agent, not even by mentioning the gate. A posted
 message's id is its channel and `ts`, not the event's: an app subscribed to both
@@ -88,7 +88,7 @@ message's id is its channel and `ts`, not the event's: an app subscribed to both
 
 **What the adapter keeps is in core's registry**: channels' names through
 `saveChannelNames`, and users' names, which core has no use for, through
-`saveAdapterValues` ([`src/slack/users.ts`](src/slack/users.ts)). There is no Durable
+`saveAdapterValues` ([`src/slack/storage/users.ts`](src/slack/storage/users.ts)). There is no Durable
 Object here. Both are labels: an id with no name saved is shown as the id.
 
 **`ReconcileWorkflow` is the one Workflow here, and its step names and return shapes

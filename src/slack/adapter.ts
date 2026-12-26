@@ -21,9 +21,9 @@ import {
   resolvedBlocks
 } from "./hitl/render.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
-import { slackRoutes } from "./routes.js";
+import { slackRoutes } from "./ingress/routes.js";
 import { sanitizeSlackText } from "./util/slack-text.js";
-import { STOP_REACTION } from "./stop-reaction.js";
+import { STOP_REACTION } from "./util/stop-reaction.js";
 import {
   addReaction,
   postBlocks,

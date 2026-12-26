@@ -4,11 +4,11 @@ import {
   SlackWebhookVerificationError
 } from "@chat-adapter/slack/webhook";
 import { classifyEvent } from "./classify.js";
-import { slackEnv } from "./env.js";
-import { saveSlackUserNames } from "./users.js";
+import { slackEnv } from "../env.js";
+import { saveSlackUserNames } from "../storage/users.js";
 import { receiveStop, receiveTurn } from "@dynamicagents/gates-core/turns";
 import { inboundTurn } from "./turn.js";
-import { getBotUserId } from "./wrappers/slack.js";
+import { getBotUserId } from "../wrappers/slack.js";
 
 const OK = () => new Response("ok", { status: 200 });
 

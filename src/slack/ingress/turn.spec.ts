@@ -15,15 +15,15 @@ import {
   useStorageReset,
   getHitlForm
 } from "@dynamicagents/gates-core/testing";
-import { testEnv as env } from "../../test/helpers/env.js";
+import { testEnv as env } from "../../../test/helpers/env.js";
 import {
   appMention,
   channelMessage,
   stopReaction,
   trigger
-} from "../../test/helpers/slack-events.js";
-import { saveSlackUserNames } from "./users.js";
-import { STOP_REACTION } from "./stop-reaction.js";
+} from "../../../test/helpers/slack-events.js";
+import { saveSlackUserNames } from "../storage/users.js";
+import { STOP_REACTION } from "../util/stop-reaction.js";
 import { feedText, inboundTurn } from "./turn.js";
 import type { ClassifiedMessageParams } from "./types.js";
 

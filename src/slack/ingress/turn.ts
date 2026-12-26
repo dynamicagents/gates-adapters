@@ -3,10 +3,10 @@ import {
   STARTED_BY_PROCESS,
   type TurnAuthor
 } from "@dynamicagents/gates-core/turns";
-import { getSlackUserName } from "./users.js";
+import { getSlackUserName } from "../storage/users.js";
 import type { ClassifiedMessageParams } from "./types.js";
-import { slackTsToIso } from "./util/slack-ts.js";
-import { renderEditDiff } from "./util/text-diff.js";
+import { slackTsToIso } from "../util/slack-ts.js";
+import { renderEditDiff } from "../util/text-diff.js";
 
 /**
  * Render the body fanned out to agents. Plain turns carry the user text; edits

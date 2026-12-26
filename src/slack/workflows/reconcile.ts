@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import { configuredSlackTeamId, type SlackEnv } from "../env.js";
-import { saveSlackUserNames, type SlackUserName } from "../users.js";
+import { saveSlackUserNames, type SlackUserName } from "../storage/users.js";
 import {
   saveChannelNames,
   type ChannelName

@@ -35,7 +35,7 @@ import {
   waitOnExecutionContext
 } from "cloudflare:test";
 import type { Message } from "@a2a-js/sdk";
-import { TEAM_ID } from "../../test/helpers/gate.js";
+import { TEAM_ID } from "../../../test/helpers/gate.js";
 import {
   BACK_ACTION,
   FORM_CALLBACK_ID,
@@ -43,14 +43,14 @@ import {
   OPEN_ACTION,
   otherBlockId,
   requestBlocks
-} from "./hitl/render.js";
-import { handleSlackInteractivity } from "./slack-interactivity-handler.js";
-import { slackHeaders } from "../../test/helpers/slack.js";
+} from "../hitl/render.js";
+import { handleSlackInteractivity } from "./interactivity.js";
+import { slackHeaders } from "../../../test/helpers/slack.js";
 import {
   blocksText,
   messageViolations,
   viewViolations
-} from "../../test/helpers/slack-limits.js";
+} from "../../../test/helpers/slack-limits.js";
 
 useStorageReset();
 

@@ -14,7 +14,7 @@ import {
 import { TaskState } from "@a2a-js/sdk";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
-import { STOP_REACTION } from "./stop-reaction.js";
+import { STOP_REACTION } from "./util/stop-reaction.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
 useStorageReset();
