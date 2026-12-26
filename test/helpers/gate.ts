@@ -1,0 +1,55 @@
+import type { GateBuiltins } from "@dynamicagents/gates-core";
+import {
+  TEST_GATE_OPTIONS,
+  __resetGateForTests
+} from "@dynamicagents/gates-core/testing";
+import { createGate, type Gate } from "@dynamicagents/gates-core/worker";
+import { slackAdapter } from "../../src/slack/adapter.js";
+import type { SlackEnv } from "../../src/slack/env.js";
+
+/**
+ * The built-ins a spec's Slack gate declares. The names are the deploying
+ * gate's, so routing wakes `admin` in the admin channel and `onboarding`
+ * in a DM exactly as it does there; every behaviour throws unless the spec
+ * gives it, since the real built-ins run on the agent runtime this package
+ * never imports.
+ */
+export function fakeBuiltins(
+  given: Partial<Omit<GateBuiltins<SlackEnv>, "agents">> = {}
+): GateBuiltins<SlackEnv> {
+  const missing = (method: string) => () => {
+    throw new Error(`fakeBuiltins: ${method} was not given to this spec`);
+  };
+  return {
+    agents: [
+      { name: "admin", displayName: "Agents Admin" },
+      { name: "onboarding", displayName: "Onboarding Agent" }
+    ],
+    identityFor: given.identityFor ?? missing("identityFor"),
+    endpoint: given.endpoint ?? missing("endpoint"),
+    transport: given.transport ?? missing("transport"),
+    callbackKey: given.callbackKey ?? missing("callbackKey"),
+    routes: given.routes ?? (async () => null)
+  };
+}
+
+/** The workspace the specs' gate serves. */
+export const TEAM_ID = "T0123456789";
+
+/** Core's options, whose admin channel is no Slack id, with one that is. */
+export const SLACK_GATE_OPTIONS = {
+  ...TEST_GATE_OPTIONS,
+  adminChannelId: "C0ADMIN0000"
+};
+
+/** Install a fresh Slack gate, defaulting to Agents Admin and onboarding. */
+export function installSlackGate(
+  builtins: GateBuiltins<SlackEnv> = fakeBuiltins()
+): Gate<SlackEnv> {
+  __resetGateForTests();
+  return createGate({
+    adapter: slackAdapter({ teamId: TEAM_ID }),
+    builtins,
+    options: SLACK_GATE_OPTIONS
+  });
+}

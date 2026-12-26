@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Test-only. `@dynamicagents/gates-adapters` is a library and never deploys:
+  // this config exists so `@cloudflare/vitest-plugin` has a Worker to bind and
+  // `wrangler types` has a compatibility date to generate runtime types from.
+  // It is outside the published tarball (`files` in `package.json`); the
+  // deploying gate brings its own.
+  "name": "gates-adapters-test",
+  "main": "test/worker.ts",
+  // The deploying gate's date, so the specs run on the runtime an adapter
+  // actually ships into.
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Core's registry, under the binding and the migration a deploying gate
+  // declares, served by the host Worker's re-export.
+  "durable_objects": {
+    "bindings": [{ "name": "GATE_REGISTRY", "class_name": "GateRegistry" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GateRegistry"] }],
+
+  // Every Workflow the Slack gate runs, under the binding names the deploying
+  // gate declares, served by the host Worker's re-exports.
+  "workflows": [
+    {
+      "name": "message-workflow",
+      "binding": "MESSAGE_WORKFLOW",
+      "class_name": "MessageWorkflow"
+    },
+    {
+      "name": "reconcile-workflow",
+      "binding": "RECONCILE_WORKFLOW",
+      "class_name": "ReconcileWorkflow"
+    },
+    {
+      "name": "cancel-workflow",
+      "binding": "CANCEL_WORKFLOW",
+      "class_name": "CancelWorkflow"
+    }
+  ]
+}
