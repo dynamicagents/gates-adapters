@@ -1,6 +1,6 @@
 {
   "name": "@dynamicagents/gates-adapters",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The adapters that connect a Dynamic Agents gate to a messaging platform, one subpath each, on @dynamicagents/gates-core. A gate runs exactly one.",
   "keywords": [
     "a2a",
@@ -51,7 +51,7 @@
     "prepare": "husky || true && npm run build"
   },
   "dependencies": {
-    "@chat-adapter/slack": "^4.47.0",
+    "@chat-adapter/slack": "^4.49.0",
     "@dynamicagents/g2a-protocol": "^0.8.0",
     "@noble/hashes": "^2.5.1",
     "slackify-markdown": "^5.0.0"
