@@ -922,6 +922,81 @@ describe("a form of several questions", () => {
   });
 });
 
+/** A question that takes several picks: what Slack sends holds them as a list. */
+describe("a question that takes several picks", () => {
+  const form: HitlRequestData = {
+    type: HITL_REQUEST_TYPE,
+    requestId: "req-several",
+    questions: [
+      {
+        kind: "choice",
+        id: "work",
+        prompt: "What should be built?",
+        multiple: true,
+        options: [
+          { id: "manifest", label: "App manifest" },
+          { id: "keys", label: "Both keys" },
+          { id: "link", label: "Link them" }
+        ]
+      }
+    ]
+  };
+
+  /** The form sent with the options at `picks` ticked, and `other` typed. */
+  function ticked(picks: readonly string[], other: string | null = null) {
+    return submission("req-several", {
+      "q0:choice+": {
+        value: {
+          type: "checkboxes",
+          selected_options: picks.map((value) => ({ value }))
+        }
+      },
+      "q0:other": { value: { type: "plain_text_input", value: other } }
+    });
+  }
+
+  it.each([
+    ["every option ticked", ["0", "1", "2"], null],
+    ["one option ticked", ["1"], null],
+    ["options ticked and words typed", ["0", "2"], "keys later"]
+  ])("sends %s", async (_, picks, other) => {
+    await seedParkedRequest("req-several", "", form);
+    const captured = emptyCapture();
+    stub(captured);
+
+    const res = await send(ticked(picks, other));
+
+    expect(await res.text()).toBe("");
+    const ids = ["manifest", "keys", "link"];
+    expect(
+      captured.resumeMessages[0]?.parts.map(dataOf).find(Boolean)
+    ).toMatchObject({
+      requestId: "req-several",
+      answers: {
+        work: {
+          optionIds: picks.map((p) => ids[Number(p)]),
+          ...(other ? { text: other } : {})
+        }
+      }
+    });
+    expect((await getHitlForm("req-several"))?.status).toBe("answered");
+  });
+
+  it("keeps the modal open with nothing ticked and nothing typed", async () => {
+    await seedParkedRequest("req-several", "", form);
+    const captured = emptyCapture();
+    stub(captured);
+
+    const res = await send(ticked([]));
+
+    expect(await res.json()).toEqual({
+      response_action: "errors",
+      errors: { "q0:choice+": expect.stringContaining("Pick an option") }
+    });
+    expect((await getHitlForm("req-several"))?.status).toBe("awaiting");
+  });
+});
+
 /**
  * A form past what one modal holds, answered page by page: each page is checked
  * and kept as the person goes, Back keeps what a page holds, and the last page
