@@ -92,15 +92,23 @@ export default {
 - The bindings the adapter reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
   and the `RECONCILE_WORKFLOW` binding, on top of core's `GateEnv`.
-  The deploying Worker's generated `Env` satisfies it under the same names. The
-  Workflows, core's two and Slack's one, are bound as:
+  The deploying Worker's generated `Env` satisfies it under the same names.
+  Cloudflare scopes all three Workflow `name` values to the account, so check
+  that they are available before deploying a new gate. Keep the `binding` and
+  `class_name` values as shown.
+  [Wrangler Workflows configuration](https://developers.cloudflare.com/workers/wrangler/configuration/#workflows)
 
   ```jsonc
   // wrangler.jsonc
+  // For a new gate, prefix every Workflow name with its deployed Worker name.
+  // For another Slack gate in this account, use its own Worker name, such as
+  // "slack-gate-support". Give each environment its own prefix too.
+  // When updating an existing gate, keep its current Workflow names.
+  "name": "slack-gate",
   "workflows": [
-    { "name": "message-workflow", "binding": "MESSAGE_WORKFLOW", "class_name": "MessageWorkflow" },
-    { "name": "cancel-workflow", "binding": "CANCEL_WORKFLOW", "class_name": "CancelWorkflow" },
-    { "name": "reconcile-workflow", "binding": "RECONCILE_WORKFLOW", "class_name": "ReconcileWorkflow" }
+    { "name": "slack-gate-message-workflow", "binding": "MESSAGE_WORKFLOW", "class_name": "MessageWorkflow" },
+    { "name": "slack-gate-cancel-workflow", "binding": "CANCEL_WORKFLOW", "class_name": "CancelWorkflow" },
+    { "name": "slack-gate-reconcile-workflow", "binding": "RECONCILE_WORKFLOW", "class_name": "ReconcileWorkflow" }
   ]
   ```
 
