@@ -12,7 +12,7 @@ import {
   getBotInfo
 } from "../wrappers/slack.js";
 
-export interface ReconcileResult {
+export interface SyncNamesResult {
   channelsUpserted: number;
   usersUpserted: number;
 }
@@ -29,21 +29,21 @@ export interface UserSyncResult {
   usersUpserted: number;
 }
 
-export interface ReconcilePayload {
+export interface SyncNamesPayload {
   /** The workspace the gate serves. */
   teamId?: string;
 }
 
 /**
  * Whether the bot token is of a workspace other than `teamId`. Its channels and
- * users would be saved over the gate's own, so reconcile stops there: logged and not
+ * users would be saved over the gate's own, so the sync stops there: logged and not
  * thrown, since no retry would mend it.
  */
 export async function checkTeam(teamId: string): Promise<TeamCheckResult> {
   const { teamId: liveTeamId } = await getBotInfo();
   if (!liveTeamId || liveTeamId === teamId) return { drifted: false };
   console.error(
-    "[reconcile] the bot token belongs to another Slack workspace than the gate's " +
+    "[sync-names] the bot token belongs to another Slack workspace than the gate's " +
       "teamId, so no names were saved. A gate serves one workspace for good: deploy a " +
       "new Worker for another",
     { teamId, liveTeamId }
@@ -71,13 +71,16 @@ export async function syncUsers(): Promise<UserSyncResult> {
   return { usersUpserted: users.length };
 }
 
-/** Durable, retriable reconcile runner with granular retry boundaries. */
-export class ReconcileWorkflow extends WorkflowEntrypoint<
+/**
+ * Saves the names of the workspace's channels and users, as Slack has them now. Each
+ * list is a step of its own, so a retry of one does not read the other again.
+ */
+export class SyncNamesWorkflow extends WorkflowEntrypoint<
   SlackEnv,
-  ReconcilePayload
+  SyncNamesPayload
 > {
-  async run(event: WorkflowEvent<ReconcilePayload>, step: WorkflowStep) {
-    const result: ReconcileResult = {
+  async run(event: WorkflowEvent<SyncNamesPayload>, step: WorkflowStep) {
+    const result: SyncNamesResult = {
       channelsUpserted: 0,
       usersUpserted: 0
     };
@@ -102,7 +105,7 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
 
       return result;
     } catch (err) {
-      console.error("[reconcile] workflow run failed", {
+      console.error("[sync-names] workflow run failed", {
         instanceId: event.instanceId,
         error: err instanceof Error ? err.message : String(err),
         stack: err instanceof Error ? err.stack : undefined

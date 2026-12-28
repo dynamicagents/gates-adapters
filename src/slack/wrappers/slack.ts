@@ -36,8 +36,8 @@ interface ChatPostMessageResponse extends SlackApiResponse {
 
 /**
  * Iterate every Slack user via paginated `users.list`. A user with no name at
- * all is skipped. Reconcile saves these so the message hot
- * path names a turn's author without a Slack call.
+ * all is skipped. The name sync saves these so the message hot path names a turn's
+ * author without a Slack call.
  */
 export async function* iterateSlackUsers(): AsyncGenerator<{
   id: string;
@@ -66,8 +66,8 @@ export async function* iterateSlackUsers(): AsyncGenerator<{
 /**
  * Iterate every named channel (public/private, unarchived) via paginated
  * `conversations.list`. Channels without a name (shouldn't happen for these
- * types) are skipped. Reconcile saves these in core's registry, so the message
- * hot path resolves channel names without a Slack call.
+ * types) are skipped. The name sync saves these in core's registry, so the message hot
+ * path resolves channel names without a Slack call.
  */
 export async function* iterateSlackChannels(): AsyncGenerator<{
   id: string;

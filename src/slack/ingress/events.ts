@@ -57,7 +57,7 @@ export async function handleSlackEvent(
     case "user-joined": {
       const { user } = classification;
       // One idempotent write, so no Workflow: should it fail, their turns name
-      // them by id until the next reconcile saves it.
+      // them by id until the next sync saves it.
       ctx.waitUntil(
         saveSlackUserNames([user]).catch((err: unknown) => {
           console.error("[gate] failed to save a new user's name", {

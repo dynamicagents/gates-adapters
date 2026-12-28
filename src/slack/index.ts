@@ -11,7 +11,7 @@ export { slackEnv, type SlackEnv } from "./env.js";
 
 // The Workflow the cron starts, for an entry module to re-export: the runtime looks
 // it up by name. Core's own classes are at `@dynamicagents/gates-core/worker`.
-export { ReconcileWorkflow } from "./workflows/reconcile.js";
+export { SyncNamesWorkflow } from "./workflows/sync-names.js";
 
 // What the adapter keeps of its workspace: its users' names.
 export {

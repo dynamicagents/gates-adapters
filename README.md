@@ -49,7 +49,7 @@ export {
   GateRegistry,
   MessageWorkflow
 } from "@dynamicagents/gates-core/worker";
-export { ReconcileWorkflow } from "@dynamicagents/gates-adapters/slack";
+export { SyncNamesWorkflow } from "@dynamicagents/gates-adapters/slack";
 
 export default {
   fetch: gate.fetch,
@@ -65,7 +65,7 @@ export default {
   for direct messages, `reaction_added` for the 🛑 that stops an agent, and
   `team_join` for a new person's name. Slack tells of a mention twice, as
   `app_mention` and as the channel's message, and the adapter counts it once.
-- `gate.scheduled` starts Slack's `ReconcileWorkflow`, which saves the names of the
+- `gate.scheduled` starts Slack's `SyncNamesWorkflow`, which saves the names of the
   workspace's users and channels. Give the Worker a cron trigger for it, hourly say.
 - `teamId` is the id of the Slack workspace the gate serves: the `T…` in the address of
   the workspace opened in a browser, after `app.slack.com/client/`. A gate serves one
@@ -91,7 +91,7 @@ export default {
 
 - The bindings the adapter reads are `SlackEnv`
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
-  and the `RECONCILE_WORKFLOW` binding, on top of core's `GateEnv`.
+  and the `SYNC_NAMES_WORKFLOW` binding, on top of core's `GateEnv`.
   The deploying Worker's generated `Env` satisfies it under the same names.
   Cloudflare scopes all three Workflow `name` values to the account, so check
   that they are available before deploying a new gate. Keep the `binding` and
@@ -108,7 +108,7 @@ export default {
   "workflows": [
     { "name": "slack-gate-message-workflow", "binding": "MESSAGE_WORKFLOW", "class_name": "MessageWorkflow" },
     { "name": "slack-gate-cancel-workflow", "binding": "CANCEL_WORKFLOW", "class_name": "CancelWorkflow" },
-    { "name": "slack-gate-reconcile-workflow", "binding": "RECONCILE_WORKFLOW", "class_name": "ReconcileWorkflow" }
+    { "name": "slack-gate-sync-names-workflow", "binding": "SYNC_NAMES_WORKFLOW", "class_name": "SyncNamesWorkflow" }
   ]
   ```
 

@@ -12,7 +12,8 @@ export interface SlackEnv extends GateEnv {
   SLACK_BOT_TOKEN: string;
   /** Verifies the signature on every `/slack/events` and `/slack/interactivity` request. */
   SLACK_SIGNING_SECRET: string;
-  RECONCILE_WORKFLOW: Workflow;
+  /** Runs `SyncNamesWorkflow`, which the cron starts. */
+  SYNC_NAMES_WORKFLOW: Workflow;
 }
 
 /**

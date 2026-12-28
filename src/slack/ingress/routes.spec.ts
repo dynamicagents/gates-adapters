@@ -133,24 +133,24 @@ describe("a gate on the Slack adapter", () => {
     );
   });
 
-  it("starts Reconcile on the cron, for the workspace it serves", async () => {
+  it("starts the name sync on the cron, for the workspace it serves", async () => {
     const gate = installSlackGate();
-    const reconcile = vi
-      .spyOn(env.RECONCILE_WORKFLOW, "create")
+    const create = vi
+      .spyOn(env.SYNC_NAMES_WORKFLOW, "create")
       .mockResolvedValue({ id: "r" } as WorkflowInstance);
     await gate.scheduled({} as ScheduledController, env, ctx);
-    expect(reconcile.mock.calls).toEqual([[{ params: { teamId: TEAM_ID } }]]);
+    expect(create.mock.calls).toEqual([[{ params: { teamId: TEAM_ID } }]]);
   });
 
-  it("logs a Reconcile that will not start: the next tick starts another", async () => {
+  it("logs a name sync that will not start: the next tick starts another", async () => {
     const gate = installSlackGate();
-    vi.spyOn(env.RECONCILE_WORKFLOW, "create").mockRejectedValue(
+    vi.spyOn(env.SYNC_NAMES_WORKFLOW, "create").mockRejectedValue(
       new Error("down")
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await gate.scheduled({} as ScheduledController, env, ctx);
     expect(error).toHaveBeenCalledWith(
-      "Reconciliation failed",
+      "Name sync failed to start",
       expect.any(Error)
     );
   });

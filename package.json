@@ -1,6 +1,6 @@
 {
   "name": "@dynamicagents/gates-adapters",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The adapters that connect a Dynamic Agents gate to a messaging platform, one subpath each, on @dynamicagents/gates-core. A gate runs exactly one.",
   "keywords": [
     "a2a",

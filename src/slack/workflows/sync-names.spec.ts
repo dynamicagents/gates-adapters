@@ -4,10 +4,10 @@ import { useStorageReset } from "@dynamicagents/gates-core/testing";
 import { stubSlack } from "../../../test/helpers/slack-stub.js";
 import {
   checkTeam,
-  ReconcileWorkflow,
+  SyncNamesWorkflow,
   syncChannels,
   syncUsers
-} from "./reconcile.js";
+} from "./sync-names.js";
 import { getSlackUserName, saveSlackUserNames } from "../storage/users.js";
 import {
   getChannelName,
@@ -20,7 +20,7 @@ useStorageReset();
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("ReconcileWorkflow", () => {
+describe("SyncNamesWorkflow", () => {
   it.each([TEAM_ID, "T0000000000"])(
     "checks the configured workspace for a legacy payload and token workspace %s",
     async (liveTeamId) => {
@@ -41,12 +41,12 @@ describe("ReconcileWorkflow", () => {
       const steps = {
         do: async <T>(_name: string, callback: () => Promise<T>) => callback()
       } as WorkflowStep;
-      const result = await ReconcileWorkflow.prototype.run(
+      const result = await SyncNamesWorkflow.prototype.run(
         {
           payload: {},
           timestamp: new Date(),
-          instanceId: "legacy-reconcile",
-          workflowName: "reconcile-workflow"
+          instanceId: "legacy-sync",
+          workflowName: "sync-names-workflow"
         },
         steps
       );
