@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import { configuredSlackTeamId, type SlackEnv } from "../env.js";
+import type { SlackEnv } from "../env.js";
 import { saveSlackUserNames, type SlackUserName } from "../storage/users.js";
 import {
   saveChannelNames,
@@ -13,8 +13,8 @@ import {
 } from "../wrappers/slack.js";
 
 export interface SyncNamesResult {
-  channelsUpserted: number;
-  usersUpserted: number;
+  channelsSaved: number;
+  usersSaved: number;
 }
 
 export interface TeamCheckResult {
@@ -22,16 +22,16 @@ export interface TeamCheckResult {
 }
 
 export interface ChannelSyncResult {
-  channelsUpserted: number;
+  channelsSaved: number;
 }
 
 export interface UserSyncResult {
-  usersUpserted: number;
+  usersSaved: number;
 }
 
 export interface SyncNamesPayload {
   /** The workspace the gate serves. */
-  teamId?: string;
+  teamId: string;
 }
 
 /**
@@ -58,7 +58,7 @@ export async function syncChannels(): Promise<ChannelSyncResult> {
     channels.push({ channelId: c.id, name: c.name });
   }
   await saveChannelNames(channels);
-  return { channelsUpserted: channels.length };
+  return { channelsSaved: channels.length };
 }
 
 /** Save every Slack user's name from a single users.list pass. */
@@ -68,7 +68,7 @@ export async function syncUsers(): Promise<UserSyncResult> {
     users.push({ slackUserId: u.id, displayName: u.displayName });
   }
   await saveSlackUserNames(users);
-  return { usersUpserted: users.length };
+  return { usersSaved: users.length };
 }
 
 /**
@@ -81,8 +81,8 @@ export class SyncNamesWorkflow extends WorkflowEntrypoint<
 > {
   async run(event: WorkflowEvent<SyncNamesPayload>, step: WorkflowStep) {
     const result: SyncNamesResult = {
-      channelsUpserted: 0,
-      usersUpserted: 0
+      channelsSaved: 0,
+      usersSaved: 0
     };
 
     // Wrap the whole run so a failing step surfaces with detail. Without this,
@@ -92,16 +92,16 @@ export class SyncNamesWorkflow extends WorkflowEntrypoint<
     // and on missing scopes — those are the usual culprits and are otherwise
     // invisible. We log the real cause, then rethrow to preserve retry/backoff.
     try {
-      const team = await step.do("anchor-team-id", () =>
-        checkTeam(event.payload?.teamId ?? configuredSlackTeamId())
+      const team = await step.do("check-team", () =>
+        checkTeam(event.payload.teamId)
       );
       if (team.drifted) return result;
 
       const channels = await step.do("sync-channels", () => syncChannels());
-      result.channelsUpserted = channels.channelsUpserted;
+      result.channelsSaved = channels.channelsSaved;
 
       const users = await step.do("sync-users", () => syncUsers());
-      result.usersUpserted = users.usersUpserted;
+      result.usersSaved = users.usersSaved;
 
       return result;
     } catch (err) {

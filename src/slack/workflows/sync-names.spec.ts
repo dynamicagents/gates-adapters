@@ -22,7 +22,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("SyncNamesWorkflow", () => {
   it.each([TEAM_ID, "T0000000000"])(
-    "checks the configured workspace for a legacy payload and token workspace %s",
+    "saves names only with a bot token of the gate's own workspace: %s",
     async (liveTeamId) => {
       _resetBotInfoCacheForTest();
       const called: string[] = [];
@@ -43,17 +43,17 @@ describe("SyncNamesWorkflow", () => {
       } as WorkflowStep;
       const result = await SyncNamesWorkflow.prototype.run(
         {
-          payload: {},
+          payload: { teamId: TEAM_ID },
           timestamp: new Date(),
-          instanceId: "legacy-sync",
+          instanceId: "sync",
           workflowName: "sync-names-workflow"
         },
         steps
       );
       const expectedRows = liveTeamId === TEAM_ID ? 1 : 0;
       expect(result).toEqual({
-        channelsUpserted: expectedRows,
-        usersUpserted: expectedRows
+        channelsSaved: expectedRows,
+        usersSaved: expectedRows
       });
       expect(called).toEqual(
         liveTeamId === TEAM_ID
@@ -111,7 +111,7 @@ describe("syncChannels", () => {
           };
     });
     const r = await syncChannels();
-    expect(r.channelsUpserted).toBe(2);
+    expect(r.channelsSaved).toBe(2);
     expect(await getChannelName("C1")).toBe("general");
     expect(await getChannelName("C2")).toBe("random");
   });
@@ -133,7 +133,7 @@ describe("syncChannels", () => {
 // ---------------------------------------------------------------------------
 
 describe("syncUsers", () => {
-  it("upserts every user's name from users.list, and asks Slack nothing else", async () => {
+  it("saves every user's name from users.list, and asks Slack nothing else", async () => {
     const called: string[] = [];
     stubSlack((method) => {
       called.push(method);
@@ -147,7 +147,7 @@ describe("syncUsers", () => {
           }
         : { ok: true };
     });
-    expect(await syncUsers()).toEqual({ usersUpserted: 2 });
+    expect(await syncUsers()).toEqual({ usersSaved: 2 });
     expect(await getSlackUserName("U1")).toBe("One");
     expect(await getSlackUserName("U2")).toBe("two");
     expect(called).toEqual(["users.list"]);

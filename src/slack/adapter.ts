@@ -10,7 +10,7 @@ import {
   saveHitlFormPlatformRef
 } from "@dynamicagents/gates-core/hitl";
 import { GateSetupError } from "@dynamicagents/gates-core/worker";
-import { configureSlackTeamId, type SlackEnv } from "./env.js";
+import type { SlackEnv } from "./env.js";
 import { requestReference } from "./hitl/reference.js";
 import {
   answeredBlocks,
@@ -238,10 +238,7 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
       }
     },
 
-    checkOptions(options) {
-      assertAdminChannelId(options);
-      configureSlackTeamId(teamId);
-    },
+    checkOptions: assertAdminChannelId,
     routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId)
   });
 }
