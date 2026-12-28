@@ -10,7 +10,7 @@ import {
   saveHitlFormPlatformRef
 } from "@dynamicagents/gates-core/hitl";
 import { GateSetupError } from "@dynamicagents/gates-core/worker";
-import { configureSlackTeamId, type SlackEnv } from "./env.js";
+import type { SlackEnv } from "./env.js";
 import { requestReference } from "./hitl/reference.js";
 import {
   answeredBlocks,
@@ -225,23 +225,20 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
       await removeReaction(message.channelId, message.messageId, STOP_REACTION);
     },
 
-    // The convergence backstop that repairs registry drift against Slack
-    // reality. Logged, not rethrown: a failed run retries on the next tick.
+    // Saves the names of the workspace's users and channels again, following any
+    // rename. Logged, not rethrown: the next tick starts another.
     async scheduled(_controller, env) {
       try {
-        const instance = await env.RECONCILE_WORKFLOW.create({
+        const instance = await env.SYNC_NAMES_WORKFLOW.create({
           params: { teamId }
         });
-        console.log("Reconciliation workflow triggered", { id: instance.id });
+        console.log("Name sync started", { id: instance.id });
       } catch (err) {
-        console.error("Reconciliation failed", err);
+        console.error("Name sync failed to start", err);
       }
     },
 
-    checkOptions(options) {
-      assertAdminChannelId(options);
-      configureSlackTeamId(teamId);
-    },
+    checkOptions: assertAdminChannelId,
     routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId)
   });
 }

@@ -12,8 +12,9 @@ const userKey = (slackUserId: string) => `user:${slackUserId}`;
 
 /**
  * Save these users' names, keyed by the stable Slack user id (`U…`), following a
- * rename. Reconcile passes everyone `users.list` names and a `team_join` the one who
- * joined, in any order, so a turn's author is named with a read and not a Slack call.
+ * rename. The name sync passes everyone `users.list` names and a `team_join` the one
+ * who joined, in any order, so a turn's author is named with a read and not a Slack
+ * call.
  *
  * A name is all there is. Being able to post in a channel is the permission, so
  * there is nothing about a person to look up before acting on their message.

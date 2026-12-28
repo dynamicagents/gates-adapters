@@ -65,7 +65,7 @@ Slack side of the gate:
 | interactivity | [`ingress/interactivity.ts`](src/slack/ingress/interactivity.ts), `hitl/answer.ts`                                                                         |
 | render        | [`wrappers/slack.ts`](src/slack/wrappers/slack.ts), `hitl/render.ts`, `util/slack-text.ts`                                                                 |
 | names         | [`storage/users.ts`](src/slack/storage/users.ts), over core's `saveAdapterValues`                                                                          |
-| sync          | `workflows/reconcile.ts`; a `team_join` saves its name from ingress                                                                                        |
+| sync          | `workflows/sync-names.ts`; a `team_join` saves its name from ingress                                                                                       |
 | the 🛑        | [`util/stop-reaction.ts`](src/slack/util/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                                   |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                                      |
 
@@ -76,7 +76,7 @@ can take the name.
 
 **The workspace is an id the deploying gate configures too**, `slackAdapter`'s
 `teamId`. Every id a gate keeps belongs to that workspace, so a signed request that
-names another is refused (`isOtherTeam`), and reconcile saves no names when the bot
+names another is refused (`isOtherTeam`), and the name sync saves nothing when the bot
 token is another's. Never learn it from a request.
 
 **One rule for a message, wherever it was posted.** `classifyEvent`
@@ -91,7 +91,7 @@ message's id is its channel and `ts`, not the event's: an app subscribed to both
 `saveAdapterValues` ([`src/slack/storage/users.ts`](src/slack/storage/users.ts)). There is no Durable
 Object here. Both are labels: an id with no name saved is shown as the id.
 
-**`ReconcileWorkflow` is the one Workflow here, and its step names and return shapes
+**`SyncNamesWorkflow` is the one Workflow here, and its step names and return shapes
 are frozen.** An instance in flight across a deploy replays its cached steps on the
 new code. The rule is in gates-core's `AGENTS.md`, and no spec fails when one
 changes.

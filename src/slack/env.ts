@@ -12,7 +12,8 @@ export interface SlackEnv extends GateEnv {
   SLACK_BOT_TOKEN: string;
   /** Verifies the signature on every `/slack/events` and `/slack/interactivity` request. */
   SLACK_SIGNING_SECRET: string;
-  RECONCILE_WORKFLOW: Workflow;
+  /** Runs `SyncNamesWorkflow`, which the cron starts. */
+  SYNC_NAMES_WORKFLOW: Workflow;
 }
 
 /**
@@ -23,17 +24,4 @@ export interface SlackEnv extends GateEnv {
  */
 export function slackEnv(): SlackEnv {
   return env as SlackEnv;
-}
-
-/** The adapter is installed in every isolate, including a resumed Workflow. */
-let teamId: string | undefined;
-
-export function configureSlackTeamId(configuredTeamId: string): void {
-  teamId = configuredTeamId;
-}
-
-export function configuredSlackTeamId(): string {
-  if (!teamId)
-    throw new Error("The Slack adapter has not configured a workspace id");
-  return teamId;
 }

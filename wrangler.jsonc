@@ -29,9 +29,9 @@
       "class_name": "MessageWorkflow"
     },
     {
-      "name": "reconcile-workflow",
-      "binding": "RECONCILE_WORKFLOW",
-      "class_name": "ReconcileWorkflow"
+      "name": "sync-names-workflow",
+      "binding": "SYNC_NAMES_WORKFLOW",
+      "class_name": "SyncNamesWorkflow"
     },
     {
       "name": "cancel-workflow",

@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import { configuredSlackTeamId, type SlackEnv } from "../env.js";
+import type { SlackEnv } from "../env.js";
 import { saveSlackUserNames, type SlackUserName } from "../storage/users.js";
 import {
   saveChannelNames,
@@ -12,9 +12,9 @@ import {
   getBotInfo
 } from "../wrappers/slack.js";
 
-export interface ReconcileResult {
-  channelsUpserted: number;
-  usersUpserted: number;
+export interface SyncNamesResult {
+  channelsSaved: number;
+  usersSaved: number;
 }
 
 export interface TeamCheckResult {
@@ -22,28 +22,28 @@ export interface TeamCheckResult {
 }
 
 export interface ChannelSyncResult {
-  channelsUpserted: number;
+  channelsSaved: number;
 }
 
 export interface UserSyncResult {
-  usersUpserted: number;
+  usersSaved: number;
 }
 
-export interface ReconcilePayload {
+export interface SyncNamesPayload {
   /** The workspace the gate serves. */
-  teamId?: string;
+  teamId: string;
 }
 
 /**
  * Whether the bot token is of a workspace other than `teamId`. Its channels and
- * users would be saved over the gate's own, so reconcile stops there: logged and not
+ * users would be saved over the gate's own, so the sync stops there: logged and not
  * thrown, since no retry would mend it.
  */
 export async function checkTeam(teamId: string): Promise<TeamCheckResult> {
   const { teamId: liveTeamId } = await getBotInfo();
   if (!liveTeamId || liveTeamId === teamId) return { drifted: false };
   console.error(
-    "[reconcile] the bot token belongs to another Slack workspace than the gate's " +
+    "[sync-names] the bot token belongs to another Slack workspace than the gate's " +
       "teamId, so no names were saved. A gate serves one workspace for good: deploy a " +
       "new Worker for another",
     { teamId, liveTeamId }
@@ -58,7 +58,7 @@ export async function syncChannels(): Promise<ChannelSyncResult> {
     channels.push({ channelId: c.id, name: c.name });
   }
   await saveChannelNames(channels);
-  return { channelsUpserted: channels.length };
+  return { channelsSaved: channels.length };
 }
 
 /** Save every Slack user's name from a single users.list pass. */
@@ -68,18 +68,21 @@ export async function syncUsers(): Promise<UserSyncResult> {
     users.push({ slackUserId: u.id, displayName: u.displayName });
   }
   await saveSlackUserNames(users);
-  return { usersUpserted: users.length };
+  return { usersSaved: users.length };
 }
 
-/** Durable, retriable reconcile runner with granular retry boundaries. */
-export class ReconcileWorkflow extends WorkflowEntrypoint<
+/**
+ * Saves the names of the workspace's channels and users, as Slack has them now. Each
+ * list is a step of its own, so a retry of one does not read the other again.
+ */
+export class SyncNamesWorkflow extends WorkflowEntrypoint<
   SlackEnv,
-  ReconcilePayload
+  SyncNamesPayload
 > {
-  async run(event: WorkflowEvent<ReconcilePayload>, step: WorkflowStep) {
-    const result: ReconcileResult = {
-      channelsUpserted: 0,
-      usersUpserted: 0
+  async run(event: WorkflowEvent<SyncNamesPayload>, step: WorkflowStep) {
+    const result: SyncNamesResult = {
+      channelsSaved: 0,
+      usersSaved: 0
     };
 
     // Wrap the whole run so a failing step surfaces with detail. Without this,
@@ -89,20 +92,20 @@ export class ReconcileWorkflow extends WorkflowEntrypoint<
     // and on missing scopes — those are the usual culprits and are otherwise
     // invisible. We log the real cause, then rethrow to preserve retry/backoff.
     try {
-      const team = await step.do("anchor-team-id", () =>
-        checkTeam(event.payload?.teamId ?? configuredSlackTeamId())
+      const team = await step.do("check-team", () =>
+        checkTeam(event.payload.teamId)
       );
       if (team.drifted) return result;
 
       const channels = await step.do("sync-channels", () => syncChannels());
-      result.channelsUpserted = channels.channelsUpserted;
+      result.channelsSaved = channels.channelsSaved;
 
       const users = await step.do("sync-users", () => syncUsers());
-      result.usersUpserted = users.usersUpserted;
+      result.usersSaved = users.usersSaved;
 
       return result;
     } catch (err) {
-      console.error("[reconcile] workflow run failed", {
+      console.error("[sync-names] workflow run failed", {
         instanceId: event.instanceId,
         error: err instanceof Error ? err.message : String(err),
         stack: err instanceof Error ? err.stack : undefined
