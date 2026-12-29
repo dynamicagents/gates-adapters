@@ -38,13 +38,14 @@ about a person's standing: no roles, no admin flag, no record of who is in which
 channel. It names a turn's author, mentions people and says who answered, and
 decides nothing by any of it.
 
-**An adapter never imports `@dynamicagents/agents-core`.** The built-in agents run on
-the agent runtime, so they stay in the deploying gate, which builds a
-`GateBuiltins` and passes it to `createGate`. A published adapter that
-imported the runtime would pull the agent side's release train into every gate.
+**An adapter never imports `@dynamicagents/agents-core` or
+`@dynamicagents/gates-builtins`.** The built-in agents run on the agent runtime, so
+they are a package of their own, which depends on this one: what Slack changes in them
+is its `./slack`. An adapter that imported the runtime would pull the agent side's
+release train into every adapter release.
 The `no-restricted-imports` rule in [`eslint.config.js`](eslint.config.js)
 holds that line. For the same reason, specs that drive the real built-in agents
-end to end live in slack-gate, not here.
+end to end live in gates-builtins, not here.
 
 **One subpath per adapter and no root export.** `forbidRootExport` in
 [`devkit.config.mjs`](devkit.config.mjs) fails a root barrel, so a gate's bundle
