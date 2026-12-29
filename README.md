@@ -13,8 +13,12 @@ There is no root export.
 installs it once, and every adapter shares that copy.
 
 ```bash
-npm install @dynamicagents/gates-core @dynamicagents/gates-adapters
+npm install @dynamicagents/gates-core @dynamicagents/gates-adapters \
+  @dynamicagents/gates-builtins
 ```
+
+`@dynamicagents/gates-builtins` is the agents a gate hosts. [Its
+README](https://github.com/dynamicagents/gates-builtins) has what to install beside it.
 
 ## Slack
 
