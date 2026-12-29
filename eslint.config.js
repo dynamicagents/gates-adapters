@@ -2,6 +2,15 @@ import tseslint from "typescript-eslint";
 
 const LINTED_FILES = ["src/**/*.ts", "test/**/*.ts"];
 
+/**
+ * The boundary. The built-in agents run on the agent runtime and are a package of
+ * their own, `@dynamicagents/gates-builtins`, which depends on this one. An adapter
+ * that imported either would pull the runtime's release train into every adapter
+ * release.
+ */
+const BOUNDARY_MESSAGE =
+  "An adapter does not host agents: the built-ins live in gates-builtins.";
+
 export default tseslint.config(
   {
     extends: [...tseslint.configs.recommended],
@@ -26,26 +35,19 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          // The built-in agents run on the agent runtime and stay in the
-          // deploying gate. A published adapter package that imported
-          // it would pull the runtime's release train into every gate.
           paths: [
-            {
-              name: "@dynamicagents/agents-core",
-              message:
-                "An adapter does not host agents: the built-ins live in the deploying gate."
-            },
-            {
-              name: "@dynamicagents/core",
-              message:
-                "An adapter does not host agents: the built-ins live in the deploying gate."
-            }
+            { name: "@dynamicagents/agents-core", message: BOUNDARY_MESSAGE },
+            { name: "@dynamicagents/core", message: BOUNDARY_MESSAGE },
+            { name: "@dynamicagents/gates-builtins", message: BOUNDARY_MESSAGE }
           ],
           patterns: [
             {
-              group: ["@dynamicagents/agents-core/*", "@dynamicagents/core/*"],
-              message:
-                "An adapter does not host agents: the built-ins live in the deploying gate."
+              group: [
+                "@dynamicagents/agents-core/*",
+                "@dynamicagents/core/*",
+                "@dynamicagents/gates-builtins/*"
+              ],
+              message: BOUNDARY_MESSAGE
             }
           ]
         }

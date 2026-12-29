@@ -26,11 +26,14 @@ load the same module install the gate too:
 import { env } from "cloudflare:workers";
 import { createGate } from "@dynamicagents/gates-core/worker";
 import { slackAdapter } from "@dynamicagents/gates-adapters/slack";
-import { builtins } from "./builtins"; // Agents Admin and the Slack DM agent
+import { slackBuiltins } from "@dynamicagents/gates-builtins/slack";
 
 const gate = createGate<Env>({
   adapter: slackAdapter({ teamId: env.SLACK_TEAM_ID }),
-  builtins,
+  builtins: slackBuiltins({
+    admin: { model: { id: "openai/luna" } },
+    onboarding: { model: { id: "openai/luna" } }
+  }),
   options: {
     publicOrigin: env.PUBLIC_ORIGIN,
     adminChannelId: env.ADMIN_CHANNEL_ID,
@@ -50,6 +53,7 @@ export {
   MessageWorkflow
 } from "@dynamicagents/gates-core/worker";
 export { SyncNamesWorkflow } from "@dynamicagents/gates-adapters/slack";
+// The built-in agents' own classes go here too: gates-builtins' README has them.
 
 export default {
   fetch: gate.fetch,
@@ -123,11 +127,12 @@ export default {
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GateRegistry"] }]
   ```
 
-**The deploying Worker hosts the built-in agents.** Pass a `GateBuiltins` from
-`@dynamicagents/gates-core` to `createGate`. Every gate declares Agents Admin
-with the name `admin`. The Slack deployment also declares its onboarding
-agent for DMs. The built-ins module supplies their channel identities, endpoint,
-in-process transport, callback key, and routes. slack-gate has a working example.
+**The built-in agents are
+[`@dynamicagents/gates-builtins`](https://github.com/dynamicagents/gates-builtins).**
+Its `slackBuiltins` gives a Slack gate both: Agents Admin, in the admin channel, and
+onboarding, in direct messages. They run in the gate's own Worker, so they add packages
+to install, classes to export, and bindings and a secret of their own. That README has all
+of it, with a whole Slack gate as its example.
 
 `./slack` also exports what a gate's own code reads of the Slack side:
 `slackAdapter`, the names of users, the Slack text helpers, and the
