@@ -10,7 +10,7 @@ import {
   saveHitlFormPlatformRef
 } from "@dynamicagents/gates-core/hitl";
 import { GateSetupError } from "@dynamicagents/gates-core/worker";
-import type { SlackEnv } from "./env.js";
+import { slackEnv, type SlackEnv } from "./env.js";
 import { requestReference } from "./hitl/reference.js";
 import {
   answeredBlocks,
@@ -238,7 +238,22 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
       }
     },
 
-    checkOptions: assertAdminChannelId,
+    checkOptions(options) {
+      assertAdminChannelId(options);
+      const env = slackEnv();
+      const missing = (
+        [
+          "GATE_JWT_PRIVATE_KEY",
+          "SLACK_BOT_TOKEN",
+          "SLACK_SIGNING_SECRET"
+        ] as const
+      ).filter((name) => !env[name]?.trim());
+      if (missing.length > 0) {
+        throw new GateSetupError(
+          `Required Slack gate secrets are missing or empty: ${missing.join(", ")}`
+        );
+      }
+    },
     routes: (request, _env, ctx) => slackRoutes(request, ctx, teamId)
   });
 }
