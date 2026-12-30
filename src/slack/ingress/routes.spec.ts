@@ -118,6 +118,21 @@ describe("a gate on the Slack adapter", () => {
     }
   );
 
+  it.each([
+    "GATE_JWT_PRIVATE_KEY",
+    "SLACK_BOT_TOKEN",
+    "SLACK_SIGNING_SECRET"
+  ] as const)("names an empty %s at startup", (name) => {
+    const value = env[name];
+    try {
+      env[name] = "  ";
+      expect(() => installSlackGate()).toThrow(`missing or empty: ${name}`);
+      expect(() => adapter()).toThrow(GateSetupError);
+    } finally {
+      env[name] = value;
+    }
+  });
+
   // A gate that waited for another workspace's events would refuse all of its own.
   it.each([
     "acme",

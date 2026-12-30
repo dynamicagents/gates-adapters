@@ -101,6 +101,8 @@ export default {
   ([`src/slack/env.ts`](src/slack/env.ts)): the bot token, the signing secret,
   and the `SYNC_NAMES_WORKFLOW` binding, on top of core's `GateEnv`.
   The deploying Worker's generated `Env` satisfies it under the same names.
+  At startup the adapter names any missing or empty Slack credentials or
+  `GATE_JWT_PRIVATE_KEY`.
   Cloudflare scopes all three Workflow `name` values to the account, so check
   that they are available before deploying a new gate. Keep the `binding` and
   `class_name` values as shown.
