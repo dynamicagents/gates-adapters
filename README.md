@@ -73,6 +73,9 @@ export default {
   for direct messages, `reaction_added` for the 🛑 that stops an agent, and
   `team_join` for a new person's name. Slack tells of a mention twice, as
   `app_mention` and as the channel's message, and the adapter counts it once.
+- A message that starts work shows a 🛑 until the work is done, and tapping it stops the
+  work. One that joins work already under way shows a ✅ for 5 seconds instead: the 🛑 is
+  on the message that started it.
 - `gate.scheduled` starts Slack's `SyncNamesWorkflow`, which saves the names of the
   workspace's users and channels. Give the Worker a cron trigger for it, hourly say.
 - `teamId` is the id of the Slack workspace the gate serves: the `T…` in the address of

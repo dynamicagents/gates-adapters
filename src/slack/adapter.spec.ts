@@ -14,6 +14,7 @@ import {
 import { TaskState } from "@a2a-js/sdk";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { formView } from "./hitl/render.js";
+import { JOINED_REACTION, JOINED_REACTION_MS } from "./util/joined-reaction.js";
 import { STOP_REACTION } from "./util/stop-reaction.js";
 import { stubSlack } from "../../test/helpers/slack-stub.js";
 
@@ -49,7 +50,7 @@ const AUTHOR = { displayName: "Helper", iconUrl: "https://example.com/i.png" };
 describe("Slack adapter: what it answers about Slack", () => {
   it("is the adapter core installs, at the contract version it was built for", () => {
     expect(adapter().name).toBe("slack");
-    expect(adapter().contractVersion).toBe(1);
+    expect(adapter().contractVersion).toBe(2);
   });
 
   it("defuses broadcast mentions, without a length cap", () => {
@@ -276,6 +277,52 @@ describe("Slack adapter: a message its agents are working on", () => {
     await expect(adapter()[hook](message)).resolves.toBeUndefined();
   });
 
+  it("messageJoined shows a ✅, and takes it off after a moment", async () => {
+    const calls = captureSlack();
+    const wait = vi.spyOn(scheduler, "wait").mockImplementation(async () => {
+      expect(calls.map(({ method }) => method)).toEqual(["reactions.add"]);
+    });
+
+    await adapter().messageJoined?.(message);
+
+    expect(wait).toHaveBeenCalledExactlyOnceWith(JOINED_REACTION_MS);
+    expect(calls.map(({ method }) => method)).toEqual([
+      "reactions.add",
+      "reactions.remove"
+    ]);
+    for (const { body } of calls) {
+      expect(Object.fromEntries(body)).toEqual({
+        channel: "C1",
+        timestamp: "1700.1",
+        name: JOINED_REACTION
+      });
+    }
+  });
+
+  it("messageJoined can run again after it failed to take the ✅ off", async () => {
+    vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
+    let on = false;
+    let outage = true;
+    stubSlack((method) => {
+      if (method === "reactions.add") {
+        if (on) return { ok: false, error: "already_reacted" };
+        on = true;
+        return { ok: true };
+      }
+      if (outage) return { ok: false, error: "internal_error" };
+      on = false;
+      return { ok: true };
+    });
+
+    await expect(adapter().messageJoined?.(message)).rejects.toThrow(
+      "internal_error"
+    );
+    outage = false;
+    await adapter().messageJoined?.(message);
+
+    expect(on).toBe(false);
+  });
+
   it("fails on any other error, so core tries again", async () => {
     stubSlack(() => ({ ok: false, error: "internal_error" }));
     await expect(adapter().workEnded(message)).rejects.toThrow(
@@ -288,7 +335,7 @@ describe("@dynamicagents/gates-core", () => {
   it("resolves inside workerd at the adapter contract this package targets", () => {
     // A literal, not a reference: an adapter here is written against one
     // contract, and a core that moved to another must fail this, not pass it.
-    expect(ADAPTER_CONTRACT_VERSION).toBe(1);
+    expect(ADAPTER_CONTRACT_VERSION).toBe(2);
   });
 
   it("is the contract the Slack adapter says it was written against", () => {
