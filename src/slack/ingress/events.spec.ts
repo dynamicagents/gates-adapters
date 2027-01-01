@@ -281,6 +281,36 @@ describe("the 🛑 on the trigger message", () => {
       });
     });
 
+    it("gives none to a message at the top level of a channel its agent works in", async () => {
+      // No thread of the task's, but the same session and the same place to reply.
+      await createAgentTask({
+        token: "tok-top",
+        taskId: "task-top",
+        agentName: "wf-c1",
+        channelId: "C1",
+        messageId: "1700000000.000150",
+        replyThreadId: null,
+        threadKey: "1700000000.000150",
+        eventId: "EvTop",
+        startedBy: "U1",
+        contextId: "agent=remote%3Awf-c1&channel=C1"
+      });
+      const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
+      const adds = captureAddReactions();
+      const topLevel = JSON.parse(threadReply("EvNext")) as {
+        event: { thread_ts?: string };
+      };
+      delete topLevel.event.thread_ts;
+
+      expect((await post(JSON.stringify(topLevel))).status).toBe(200);
+
+      expect(adds).toEqual([]);
+      expect(messageCreate).toHaveBeenCalledWith({
+        id: "C1-1700000000-000200",
+        params: expect.objectContaining({ shown: false })
+      });
+    });
+
     it("gives it one when the lookup fails, rather than dropping it", async () => {
       const messageCreate = spyWorkflow("MESSAGE_WORKFLOW");
       const adds = captureAddReactions();

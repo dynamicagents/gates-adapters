@@ -29,7 +29,8 @@ in core's terms and hands it over with `receiveTurn` or `receiveStop`, from
 `@dynamicagents/gates-core/turns`. The fan-out, joining a task already open, its
 deadline, the notices and stopping it all happen there, the same on every
 platform. The adapter shows what core asks it to: `workStarted` and `workEnded`
-are the 🛑 going on a message and coming off.
+are the 🛑 going on a message and coming off, and `messageJoined` is the ✅ shown for a
+moment on a message that joined work already under way.
 
 **The channel is the permission, so a user is an id and a name.** Whoever can
 post in a channel may use the agents in it, and gates-core's `AGENTS.md` has the
@@ -68,6 +69,7 @@ Slack side of the gate:
 | names         | [`storage/users.ts`](src/slack/storage/users.ts), over core's `saveAdapterValues`                                                                          |
 | sync          | `workflows/sync-names.ts`; a `team_join` saves its name from ingress                                                                                       |
 | the 🛑        | [`util/stop-reaction.ts`](src/slack/util/stop-reaction.ts), `workStarted` and `workEnded` in the adapter                                                   |
+| the ✅        | [`util/joined-reaction.ts`](src/slack/util/joined-reaction.ts), `messageJoined` in the adapter                                                             |
 | bindings      | [`env.ts`](src/slack/env.ts) (`SlackEnv`, on top of core's `GateEnv`)                                                                                      |
 
 **The admin channel is an id the deploying gate configures.** The adapter's

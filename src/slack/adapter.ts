@@ -22,6 +22,7 @@ import {
 } from "./hitl/render.js";
 import { CANCELED_NOTE, EXPIRED_NOTE, TASK_ENDED_NOTE } from "./hitl/notes.js";
 import { slackRoutes } from "./ingress/routes.js";
+import { JOINED_REACTION, JOINED_REACTION_MS } from "./util/joined-reaction.js";
 import { sanitizeSlackText } from "./util/slack-text.js";
 import { STOP_REACTION } from "./util/stop-reaction.js";
 import {
@@ -149,7 +150,7 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     // The adapter contract this adapter is written against, as a literal. Left
     // out, it would be read from whichever gates-core is installed beside this
     // package, and core's startup check against that same value could not fail.
-    contractVersion: 1,
+    contractVersion: 2,
 
     // No length cap here: core applies its own after this.
     sanitize: sanitizeSlackText,
@@ -223,6 +224,14 @@ export function slackAdapter<Env extends SlackEnv = SlackEnv>(
     // It comes off once nothing is left for it to stop.
     async workEnded(message) {
       await removeReaction(message.channelId, message.messageId, STOP_REACTION);
+    },
+
+    // A ✅ that comes off by itself. Both calls take "already so" as done, so core
+    // can run this again from the start after a failure between them.
+    async messageJoined({ channelId, messageId }) {
+      await addReaction(channelId, messageId, JOINED_REACTION);
+      await scheduler.wait(JOINED_REACTION_MS);
+      await removeReaction(channelId, messageId, JOINED_REACTION);
     },
 
     // Saves the names of the workspace's users and channels again, following any
